@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { androidReleaseChannel } from '../../../config/runtimeConfig';
 import { useI18n } from '../../../localization/I18nProvider';
 import { type AppLanguage } from '../../../localization/language';
 import { spacing, type AppColors } from '../../../theme/theme';
@@ -11,7 +12,7 @@ import { Icon } from '../../../ui/Icon';
 import { PrimaryButton } from '../../../ui/PrimaryButton';
 import { RegistrationCountryFlag } from '../components/RegistrationCountryFlag';
 import {
-  registrationCountryOptions,
+  registrationCountryOptionsForReleaseChannel,
   type RegistrationCountry,
 } from '../registrationCountry';
 
@@ -32,6 +33,7 @@ export function RegistrationSetupScreen({ onBack, onContinue }: RegistrationSetu
   const { language, setLanguage, t } = useI18n();
   const { colors, sharedStyles } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const countryOptions = registrationCountryOptionsForReleaseChannel(androidReleaseChannel());
   const [country, setCountry] = useState<RegistrationCountry | null>(null);
   const [selectedLanguage, setSelectedLanguage] = useState<AppLanguage>(language);
   const [isContinuing, setIsContinuing] = useState(false);
@@ -82,7 +84,7 @@ export function RegistrationSetupScreen({ onBack, onContinue }: RegistrationSetu
         <Text style={styles.sectionLabel}>{t('registrationCountryLabel')}</Text>
         <Text style={styles.sectionDescription}>{t('registrationCountryDescription')}</Text>
         <View accessibilityRole="radiogroup" style={styles.countryOptions}>
-          {registrationCountryOptions.map(option => {
+          {countryOptions.map(option => {
             const selected = option.code === country;
 
             return (
