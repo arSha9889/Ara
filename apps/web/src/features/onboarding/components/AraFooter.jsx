@@ -26,6 +26,7 @@ export function AraFooter() {
       <nav className="ara-footer-column" aria-label={t('common.navigation')}>
         <strong>{t('common.navigation')}</strong>
         {navigation.map((item) => <Link to={item.to} key={item.to}>{t(item.translation)}</Link>)}
+        <Link to="/admin/login">{t('auth.adminEntry')}</Link>
       </nav>
 
       <div className="ara-footer-column">

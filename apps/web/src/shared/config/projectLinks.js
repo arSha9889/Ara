@@ -46,7 +46,7 @@ export const APP_DISTRIBUTION = [
             icon: 'smartphone',
             labelKey: 'onboarding.downloadRustore',
             descriptionKey: 'onboarding.downloadRustoreText',
-            href: '',
+            href: 'https://www.rustore.ru/catalog/app/arachat.messenger',
           },
           {
             key: 'apk',
