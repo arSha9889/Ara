@@ -1,38 +1,32 @@
 import SwiftUI
 
 enum AppTab: Int, CaseIterable, Identifiable {
-    case home
     case chats
-    case calls
-    case search
     case profile
+    case settings
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
-        case .home: return "Главная"
         case .chats: return "Чаты"
-        case .calls: return "Звонки"
-        case .search: return "Поиск"
-        case .profile: return "Вы"
+        case .profile: return "Профиль"
+        case .settings: return "Настройки"
         }
     }
 
     var symbol: String {
         switch self {
-        case .home: return "house.fill"
         case .chats: return "bubble.left.and.bubble.right.fill"
-        case .calls: return "phone.fill"
-        case .search: return "magnifyingglass"
         case .profile: return "person.crop.circle.fill"
+        case .settings: return "gearshape.fill"
         }
     }
 }
 
 struct AppShell: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -42,7 +36,7 @@ struct AppShell: View {
                 CompactAppShell()
             }
         }
-        .tint(store.palette.accent)
+        .tint(AppTheme(colorScheme: colorScheme).accent)
     }
 }
 
@@ -51,41 +45,33 @@ private struct CompactAppShell: View {
 
     var body: some View {
         TabView(selection: $store.selectedTab) {
-            NavigationView {
-                HomeView()
-            }
-            .navigationViewStyle(StackNavigationViewStyle())
-            .tabItem { Label(AppTab.home.title, systemImage: AppTab.home.symbol) }
-            .tag(AppTab.home)
+            TabRootView { ChatsView() }
+                .tabItem { Label(AppTab.chats.title, systemImage: AppTab.chats.symbol) }
+                .tag(AppTab.chats)
 
-            NavigationView {
-                ChatsView()
-            }
-            .navigationViewStyle(StackNavigationViewStyle())
-            .tabItem { Label(AppTab.chats.title, systemImage: AppTab.chats.symbol) }
-            .tag(AppTab.chats)
+            TabRootView { ProfileView() }
+                .tabItem { Label(AppTab.profile.title, systemImage: AppTab.profile.symbol) }
+                .tag(AppTab.profile)
 
-            NavigationView {
-                CallsView()
-            }
-            .navigationViewStyle(StackNavigationViewStyle())
-            .tabItem { Label(AppTab.calls.title, systemImage: AppTab.calls.symbol) }
-            .tag(AppTab.calls)
-
-            NavigationView {
-                SearchView()
-            }
-            .navigationViewStyle(StackNavigationViewStyle())
-            .tabItem { Label(AppTab.search.title, systemImage: AppTab.search.symbol) }
-            .tag(AppTab.search)
-
-            NavigationView {
-                ProfileView()
-            }
-            .navigationViewStyle(StackNavigationViewStyle())
-            .tabItem { Label(AppTab.profile.title, systemImage: AppTab.profile.symbol) }
-            .tag(AppTab.profile)
+            TabRootView { SettingsView() }
+                .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.symbol) }
+                .tag(AppTab.settings)
         }
+    }
+}
+
+private struct TabRootView<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        NavigationView {
+            content
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
     }
 }
 
@@ -103,8 +89,10 @@ private struct RegularAppShell: View {
 
 private struct SidebarView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let theme = AppTheme(colorScheme: colorScheme)
         List {
             Section("AraChat") {
                 ForEach(AppTab.allCases) { tab in
@@ -112,23 +100,10 @@ private struct SidebarView: View {
                         store.selectedTab = tab
                     } label: {
                         Label(tab.title, systemImage: tab.symbol)
-                            .foregroundColor(store.selectedTab == tab ? store.palette.accent : .primary)
+                            .foregroundColor(store.selectedTab == tab ? theme.accent : theme.text)
                     }
                     .accessibilityLabel(tab.title)
                     .accessibilityAddTraits(store.selectedTab == tab ? .isSelected : [])
-                }
-            }
-
-            Section("Быстрый доступ") {
-                Button {
-                    store.selectedTab = .chats
-                } label: {
-                    Label("Сохранённые сообщения", systemImage: "bookmark.fill")
-                }
-                Button {
-                    store.selectedTab = .profile
-                } label: {
-                    Label("Настройки", systemImage: "gearshape.fill")
                 }
             }
         }
@@ -140,13 +115,12 @@ private struct SidebarView: View {
 private struct TabDestination: View {
     let tab: AppTab
 
+    @ViewBuilder
     var body: some View {
         switch tab {
-        case .home: HomeView()
         case .chats: ChatsView()
-        case .calls: CallsView()
-        case .search: SearchView()
         case .profile: ProfileView()
+        case .settings: SettingsView()
         }
     }
 }

@@ -16,6 +16,7 @@ import {
 } from '../api/authApi';
 import { LegalDocumentsConsent } from '../components/LegalDocumentsConsent';
 import { useSession } from '../session/useSession';
+import { DISPLAY_NAME_MAX_LENGTH, isValidDisplayName } from '../../profile/displayName';
 import { AuthLayout, useAuthStyles } from './AuthLayout';
 
 type RegisterStep = 'email' | 'details' | 'legal';
@@ -106,6 +107,11 @@ export function RegisterScreen({ country, onBack }: RegisterScreenProps) {
   }
 
   function validateProfile(): boolean {
+    if (!isValidDisplayName(displayName)) {
+      setError(t('validationDisplayName'));
+      return false;
+    }
+
     if (!usernamePattern.test(username.trim())) {
       setError(t('validationUsername'));
       return false;
@@ -118,11 +124,6 @@ export function RegisterScreen({ country, onBack }: RegisterScreenProps) {
 
     if (password !== passwordRepeat) {
       setError(t('validationPasswordMatch'));
-      return false;
-    }
-
-    if (displayName.trim().length > 80) {
-      setError(t('validationDisplayName'));
       return false;
     }
 
@@ -233,13 +234,14 @@ export function RegisterScreen({ country, onBack }: RegisterScreenProps) {
         <TextInput
           accessibilityLabel={t('displayName')}
           autoCapitalize="words"
-          maxLength={80}
+          maxLength={DISPLAY_NAME_MAX_LENGTH}
           onChangeText={setDisplayName}
           placeholder={t('displayNamePlaceholder')}
           placeholderTextColor={colors.textFaint}
           style={authStyles.input}
           value={displayName}
         />
+        <Text style={styles.hint}>{t('displayNameHint')}</Text>
         <Text style={authStyles.label}>{t('username')}</Text>
         <TextInput
           accessibilityLabel={t('username')}

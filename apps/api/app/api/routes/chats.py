@@ -725,9 +725,19 @@ async def list_messages(
     current_user: Annotated[UserOut, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
     cursor: datetime | None = None,
+    cursor_id: UUID | None = None,
 ) -> list[MessageOut]:
+    if cursor is None and cursor_id is not None:
+        raise HTTPException(status_code=422, detail='cursor_id requires cursor')
+
     try:
-        return await list_chat_messages(session, current_user.id, chat_id)
+        return await list_chat_messages(
+            session,
+            current_user.id,
+            chat_id,
+            cursor=cursor,
+            cursor_id=cursor_id,
+        )
     except AuthError as exc:
         return domain_error_response(exc, status.HTTP_404_NOT_FOUND)
 

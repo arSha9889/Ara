@@ -3,12 +3,34 @@ import type { AppLanguage } from '../../../localization/language';
 import { toSessionUser, type ApiUser } from '../../auth/api/authApi';
 import type { SessionUser } from '../../../infrastructure/storage/sessionStore';
 import type { BuiltInAvatarRef } from '../../profile/avatar';
+import { normalizeDisplayName } from '../../profile/displayName';
+
+declare const uploadedAvatarReference: unique symbol;
+
+export type UploadedAvatarReference = string & {
+  readonly [uploadedAvatarReference]: true;
+};
+
+export type ProfileAvatarUpdate =
+  | { type: 'built_in'; ref: BuiltInAvatarRef }
+  | { type: 'uploaded'; ref: UploadedAvatarReference };
+
+const uploadedAvatarReferencePattern =
+  /^\/api\/media\/avatars\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function toUploadedAvatarReference(value: string): UploadedAvatarReference {
+  if (!uploadedAvatarReferencePattern.test(value)) {
+    throw new Error('Сервер вернул некорректную ссылку на аватар.');
+  }
+
+  return value as UploadedAvatarReference;
+}
 
 export interface ProfileUpdateInput {
   displayName?: string;
   optionalPhone?: string | null;
   phonePublic?: boolean;
-  avatarRef?: BuiltInAvatarRef;
+  avatar?: ProfileAvatarUpdate;
   language?: AppLanguage;
 }
 
@@ -42,7 +64,7 @@ export async function updateMyProfile(input: ProfileUpdateInput): Promise<Sessio
   const body: Record<string, string | boolean | null> = {};
 
   if (input.displayName !== undefined) {
-    body.display_name = input.displayName.trim();
+    body.display_name = normalizeDisplayName(input.displayName);
   }
   if (input.optionalPhone !== undefined) {
     body.optional_phone = input.optionalPhone?.trim() || null;
@@ -50,9 +72,9 @@ export async function updateMyProfile(input: ProfileUpdateInput): Promise<Sessio
   if (input.phonePublic !== undefined) {
     body.phone_public = input.phonePublic;
   }
-  if (input.avatarRef !== undefined) {
-    body.avatar_type = 'built_in';
-    body.avatar_ref = input.avatarRef;
+  if (input.avatar !== undefined) {
+    body.avatar_type = input.avatar.type;
+    body.avatar_ref = input.avatar.ref;
   }
   if (input.language !== undefined) {
     body.language = input.language;

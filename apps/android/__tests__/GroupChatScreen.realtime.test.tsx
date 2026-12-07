@@ -195,6 +195,10 @@ function settleAsyncWork(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 0));
 }
 
+function localTimestamp(year: number, month: number, day: number, hour: number, minute = 0): string {
+  return new Date(year, month, day, hour, minute).toISOString();
+}
+
 async function renderGroupChat(
   options: {
     chat?: Promise<Chat> | Chat;
@@ -287,6 +291,31 @@ test('merges a lifecycle message embedded in group realtime state', async () => 
       .findAllByType('Text' as never)
       .some(node => node.children.join('') === 'groupMemberJoined: Мария'),
   ).toBe(true);
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
+test('configures date headers and separators for group messages from different days', async () => {
+  const first = {
+    ...lifecycleMessage,
+    created_at: localTimestamp(2026, 9, 20, 10),
+    id: 'group-day-one',
+  };
+  const second = {
+    ...lifecycleMessage,
+    created_at: localTimestamp(2026, 9, 21, 10),
+    id: 'group-day-two',
+  };
+  const { component } = await renderGroupChat({ messages: [first, second] });
+  const list = component.root.findByType('FlatList' as never);
+  const separator = list.props.ItemSeparatorComponent({
+    leadingItem: first,
+  }) as { props: { label: string } };
+
+  expect(list.props.ListHeaderComponent.props.label).toBeTruthy();
+  expect(separator.props.label).toBeTruthy();
 
   await act(async () => {
     component.unmount();

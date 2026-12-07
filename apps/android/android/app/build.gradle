@@ -135,14 +135,14 @@ android {
     productFlavors {
         direct {
             dimension = "distribution"
-            versionCode = 8
-            versionName = "1.0.2"
+            versionCode = 9
+            versionName = "1.0.3"
             buildConfigField "String", "DISTRIBUTION_CHANNEL", '"direct"'
         }
         rustore {
             dimension = "distribution"
-            versionCode = 8
-            versionName = "1.0"
+            versionCode = 9
+            versionName = "1.0.1"
             buildConfigField "String", "DISTRIBUTION_CHANNEL", '"rustore"'
         }
     }

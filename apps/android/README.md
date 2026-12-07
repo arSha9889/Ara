@@ -71,7 +71,7 @@ npm run android:assemble:release:direct
 npm run android:assemble:release:rustore
 ```
 
-`android:assemble:debug` и `npm run android` используют direct-вариант. Release APK находятся в `android/app/build/outputs/apk/direct/release/` и `android/app/build/outputs/apk/rustore/release/`. Для `android:assemble:debug` и запуска на устройстве при необходимости передавайте `-PARACHAT_API_BASE_URL` напрямую в Gradle, как в примере выше. Обе release-сборки используют один production-ключ и `applicationId`, но имеют разные версии: RuStore — `1.0` (код `7`), сайт — `1.0.2` (код `8`). Следующий релиз каждого канала должен повышать его version code и не может быть ниже `8`, поскольку APK могут обновлять друг друга при одинаковой подписи.
+`android:assemble:debug` и `npm run android` используют direct-вариант. Release APK находятся в `android/app/build/outputs/apk/direct/release/` и `android/app/build/outputs/apk/rustore/release/`. Для `android:assemble:debug` и запуска на устройстве при необходимости передавайте `-PARACHAT_API_BASE_URL` напрямую в Gradle, как в примере выше. Обе release-сборки используют один production-ключ и `applicationId`, но имеют разные версии: RuStore — `1.0.1` (код `9`), сайт — `1.0.3` (код `9`). Следующий релиз каждого канала должен повышать его version code и не может быть ниже `9`, поскольку APK могут обновлять друг друга при одинаковой подписи.
 
 ## Границы текущей основы
 

@@ -29,6 +29,11 @@ export interface ChatPresentationCopy extends AttachmentPresentationCopy {
   youPrefix: string;
 }
 
+export interface MessageDatePresentationCopy {
+  today: string;
+  yesterday: string;
+}
+
 interface GroupLifecycleMember {
   displayName: string;
 }
@@ -222,4 +227,55 @@ export function formatConversationTime(value: string, language: 'ru' | 'en'): st
     hour: '2-digit',
     minute: '2-digit',
   }).format(date);
+}
+
+export function isNewMessageDay(
+  previous: Pick<ChatPreviewMessage, 'created_at'> | undefined,
+  current: Pick<ChatPreviewMessage, 'created_at'>,
+): boolean {
+  const currentDate = dateFrom(current.created_at);
+  if (!currentDate) {
+    return false;
+  }
+
+  const previousDate = previous ? dateFrom(previous.created_at) : null;
+  return !previousDate || !sameLocalDay(previousDate, currentDate);
+}
+
+export function formatMessageDayLabel(
+  value: string,
+  language: 'ru' | 'en',
+  copy: MessageDatePresentationCopy,
+  now = new Date(),
+): string {
+  const date = dateFrom(value);
+  if (!date) {
+    return '';
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameLocalDay(date, now)) {
+    return copy.today;
+  }
+  if (sameLocalDay(date, yesterday)) {
+    return copy.yesterday;
+  }
+
+  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+    day: 'numeric',
+    month: 'long',
+    year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  }).format(date);
+}
+
+function dateFrom(value: string): Date | null {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function sameLocalDay(first: Date, second: Date): boolean {
+  return first.getFullYear() === second.getFullYear()
+    && first.getMonth() === second.getMonth()
+    && first.getDate() === second.getDate();
 }

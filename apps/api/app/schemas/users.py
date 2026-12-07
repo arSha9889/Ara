@@ -45,7 +45,7 @@ class PublicUserOut(BaseModel):
 
 
 class ProfileUpdateRequest(BaseModel):
-    display_name: str | None = Field(default=None, max_length=80)
+    display_name: str | None = None
     username: str | None = Field(default=None, min_length=3, max_length=32)
     email: str | None = Field(default=None, max_length=255)
     optional_phone: str | None = Field(default=None, max_length=32)

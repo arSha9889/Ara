@@ -257,6 +257,10 @@ function flattenedStyle(style: unknown): Record<string, unknown> {
   return (style ?? {}) as Record<string, unknown>;
 }
 
+function localTimestamp(year: number, month: number, day: number, hour: number, minute = 0): string {
+  return new Date(year, month, day, hour, minute).toISOString();
+}
+
 function ownTextMessage(
   id: string,
   deliveryStatus: 'sent' | 'delivered' | 'read',
@@ -695,6 +699,29 @@ test('distinguishes sent, delivered, and read message statuses', async () => {
   expect(flattenedStyle(delivered.props.style).color).toBe(themes.dark.onAccentFaint);
   expect(read.children).toEqual(['✓✓']);
   expect(flattenedStyle(read.props.style).color).toBe(themes.dark.deliveryRead);
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
+test('configures date headers and separators for messages from different days', async () => {
+  const first = {
+    ...ownTextMessage('message-day-one', 'sent'),
+    created_at: localTimestamp(2026, 9, 20, 10),
+  };
+  const second = {
+    ...ownTextMessage('message-day-two', 'sent'),
+    created_at: localTimestamp(2026, 9, 21, 10),
+  };
+  const component = await renderChatScreen([first, second]);
+  const list = component.root.findByType('FlatList' as never);
+  const separator = list.props.ItemSeparatorComponent({
+    leadingItem: first,
+  }) as { props: { label: string } };
+
+  expect(list.props.ListHeaderComponent.props.label).toBeTruthy();
+  expect(separator.props.label).toBeTruthy();
 
   await act(async () => {
     component.unmount();

@@ -66,6 +66,7 @@ async def _create_user(session_factory, username: str, user_marker: str):
             session,
             RegisterCompleteRequest(
                 email_verification_id=verification.id,
+                display_name=username.title(),
                 username=username,
                 password='password123',
                 pin='1234',
@@ -331,27 +332,47 @@ async def test_auth_profile_and_chat_services_roundtrip() -> None:
             assert messages_with_deleted_reply_source[1].reply_to
             assert messages_with_deleted_reply_source[1].reply_to.deleted_at
 
-            history_start = datetime.now(timezone.utc) + timedelta(days=1)
+            history_timestamp = datetime.now(timezone.utc) + timedelta(days=1)
             history_messages = [
                 Message(
                     chat_id=chat.id,
                     sender_id=first_user.id,
                     type='text',
                     payload=f'История {index}',
-                    created_at=history_start + timedelta(seconds=index),
+                    created_at=history_timestamp,
                 )
                 for index in range(101)
             ]
             session.add_all(history_messages)
             await session.commit()
-            oldest_message_outside_history = history_messages[0]
             newest_history_message = history_messages[-1]
 
-            ordinary_history = await list_messages(session, second_user.id, chat.id)
-            assert len(ordinary_history) == 100
-            history_message_ids = {item.id for item in ordinary_history}
-            assert oldest_message_outside_history.id not in history_message_ids
-            assert newest_history_message.id in history_message_ids
+            current_history_page = await list_messages(session, second_user.id, chat.id)
+            assert len(current_history_page) == 100
+            all_history_message_ids = {message.id for message in history_messages}
+            current_history_message_ids = {item.id for item in current_history_page}
+            assert current_history_message_ids <= all_history_message_ids
+
+            oldest_message_on_current_page = current_history_page[0]
+            previous_history_page = await list_messages(
+                session,
+                second_user.id,
+                chat.id,
+                cursor=oldest_message_on_current_page.created_at,
+                cursor_id=oldest_message_on_current_page.id,
+            )
+            previous_history_message_ids = {item.id for item in previous_history_page}
+            assert current_history_message_ids.isdisjoint(previous_history_message_ids)
+            assert all_history_message_ids <= current_history_message_ids | previous_history_message_ids
+            assert all(
+                item.created_at < oldest_message_on_current_page.created_at
+                or (
+                    item.created_at == oldest_message_on_current_page.created_at
+                    and item.id < oldest_message_on_current_page.id
+                )
+                for item in previous_history_page
+            )
+
             exact_newest_history_message = await get_message(
                 session,
                 second_user.id,

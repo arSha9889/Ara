@@ -198,14 +198,30 @@ async def update_chat_wallpaper(
     return await _chat_out(session, chat, user_id)
 
 
-async def list_messages(session: AsyncSession, user_id: UUID, chat_id: UUID) -> list[MessageOut]:
+async def list_messages(
+    session: AsyncSession,
+    user_id: UUID,
+    chat_id: UUID,
+    *,
+    cursor: datetime | None = None,
+    cursor_id: UUID | None = None,
+) -> list[MessageOut]:
     chat = await session.get(Chat, chat_id)
     if not chat:
         raise AuthError('Chat not found')
     await _ensure_can_view(session, user_id, chat)
+
+    statement = select(Message).where(Message.chat_id == chat_id)
+    if cursor is not None and cursor_id is not None:
+        statement = statement.where(
+            (Message.created_at < cursor)
+            | ((Message.created_at == cursor) & (Message.id < cursor_id))
+        )
+    elif cursor is not None:
+        statement = statement.where(Message.created_at < cursor)
+
     result = await session.execute(
-        select(Message)
-        .where(Message.chat_id == chat_id)
+        statement
         .order_by(Message.created_at.desc(), Message.id.desc())
         .limit(100)
     )

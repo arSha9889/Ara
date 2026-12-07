@@ -1,7 +1,7 @@
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CallsScreen } from '../features/calls/screens/CallsScreen';
@@ -59,7 +59,7 @@ export function MainTabs() {
   );
 }
 
-function AraTabBar({ descriptors, navigation, state }: BottomTabBarProps) {
+export function AraTabBar({ descriptors, navigation, state }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const styles = useThemedStyles(createStyles);
 
@@ -139,6 +139,7 @@ function AraTabBarItem({ icon, label, onPress, selected }: {
     >
       <Animated.View
         pointerEvents="none"
+        testID={selected ? 'active-tab-bubble' : undefined}
         style={[
           styles.itemSelected,
           {
@@ -146,14 +147,15 @@ function AraTabBarItem({ icon, label, onPress, selected }: {
             transform: [{ scaleX: indicator }],
           },
         ]}
-      />
+      >
+        <AraGlassSurface style={styles.itemSelectedSurface} variant="bubble" />
+      </Animated.View>
       <View style={styles.itemContent}>
         {icon === 'settings' ? (
           <InterfaceIcon color={selected ? colors.accent : colors.textFaint} name="settings" size={20} />
         ) : (
           <Icon color={selected ? colors.accent : colors.textFaint} name={icon} size={21} />
         )}
-        <Text numberOfLines={1} style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
       </View>
     </Pressable>
   );
@@ -185,18 +187,22 @@ function createStyles(colors: AppColors) {
     },
     itemContent: {
       alignItems: 'center',
-      gap: 2,
+      height: 48,
       justifyContent: 'center',
+      width: 48,
     },
     itemSelected: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: colors.accentSubtle,
-      borderColor: colors.borderInteractive,
-      borderRadius: radii.pill,
-      borderWidth: StyleSheet.hairlineWidth,
+      height: 48,
+      left: '50%',
+      marginLeft: -24,
+      position: 'absolute',
+      top: 0,
+      width: 48,
     },
-    itemPressed: { backgroundColor: colors.surfacePressed },
-    label: { color: colors.textFaint, fontSize: 10, fontWeight: '700', marginTop: 1 },
-    labelSelected: { color: colors.accent },
+    itemSelectedSurface: {
+      height: 48,
+      width: 48,
+    },
+    itemPressed: { opacity: motion.pressOpacity },
   });
 }

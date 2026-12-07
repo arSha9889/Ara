@@ -7,7 +7,7 @@ import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
 
 interface AraGlassSurfaceProps extends PropsWithChildren {
   style?: StyleProp<ViewStyle>;
-  variant?: 'chrome' | 'media' | 'sheet';
+  variant?: 'bubble' | 'chrome' | 'media' | 'sheet';
 }
 
 export function AraGlassSurface({ children, style, variant = 'chrome' }: AraGlassSurfaceProps) {
@@ -21,8 +21,8 @@ export function AraGlassSurface({ children, style, variant = 'chrome' }: AraGlas
 
   return (
     <LiquidGlassView
-      glassOpacity={variant === 'media' ? 0.76 : 0.9}
-      glassTintColor={variant === 'media' ? colors.mediaOverlay : colors.glassStrong}
+      glassOpacity={variant === 'media' ? 0.76 : variant === 'bubble' ? 0.82 : 0.9}
+      glassTintColor={variant === 'media' ? colors.mediaOverlay : variant === 'bubble' ? colors.accentSubtle : colors.glassStrong}
       glassType="regular"
       isInteractive={false}
       style={surfaceStyle}
@@ -45,6 +45,12 @@ function createStyles(colors: AppColors) {
       shadowRadius: 14,
     },
     chrome: {},
+    bubble: {
+      backgroundColor: colors.accentSubtle,
+      borderColor: colors.borderInteractive,
+      borderRadius: 999,
+      elevation: 3,
+    },
     media: {
       backgroundColor: colors.mediaOverlay,
       borderColor: colors.mediaOverlayBorder,

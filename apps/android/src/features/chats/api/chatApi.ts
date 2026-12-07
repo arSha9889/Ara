@@ -14,6 +14,25 @@ export interface UploadedChatAttachment {
   suggested_message_type: string;
 }
 
+export async function uploadAvatar(
+  attachment: ChatAttachmentUpload,
+): Promise<UploadedChatAttachment> {
+  const formData = new FormData();
+  formData.append(
+    'file',
+    {
+      uri: attachment.uri,
+      name: attachment.name,
+      type: attachment.mimeType,
+    } as unknown as Blob,
+  );
+
+  return apiClient.requestMultipart<UploadedChatAttachment>('/api/uploads/avatar', {
+    method: 'POST',
+    formData,
+  });
+}
+
 export type GroupRole = 'owner' | 'admin' | 'member';
 
 export interface GroupMember {
@@ -317,20 +336,7 @@ export async function uploadChatAttachment(
 export async function uploadGroupAvatar(
   attachment: ChatAttachmentUpload,
 ): Promise<UploadedChatAttachment> {
-  const formData = new FormData();
-  formData.append(
-    'file',
-    {
-      uri: attachment.uri,
-      name: attachment.name,
-      type: attachment.mimeType,
-    } as unknown as Blob,
-  );
-
-  return apiClient.requestMultipart<UploadedChatAttachment>('/api/uploads/avatar', {
-    method: 'POST',
-    formData,
-  });
+  return uploadAvatar(attachment);
 }
 
 export function sendMediaMessage(

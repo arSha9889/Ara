@@ -11,6 +11,7 @@ import {
   revokeDeviceSession,
   startEmailChange,
   startPasswordChange,
+  toUploadedAvatarReference,
   updateMyProfile,
   updateUsername,
 } from '../src/features/account/api/accountApi';
@@ -49,7 +50,7 @@ test('uses profile routes with only server-supported fields', async () => {
     displayName: '  Ara Chat  ',
     optionalPhone: '  +7 900 000 00 00  ',
     phonePublic: true,
-    avatarRef: 'animal-02',
+    avatar: { type: 'built_in', ref: 'animal-02' },
     language: 'en',
   });
   await updateUsername('  arachat2  ');
@@ -70,6 +71,25 @@ test('uses profile routes with only server-supported fields', async () => {
     method: 'PATCH',
     body: { username: 'arachat2' },
   });
+});
+
+test('only sends an uploaded avatar reference returned by the avatar endpoint', async () => {
+  const avatarRef = toUploadedAvatarReference(
+    '/api/media/avatars/0af0a8bd-9381-4778-95a8-82bf59b1ef2f',
+  );
+
+  await updateMyProfile({ avatar: { type: 'uploaded', ref: avatarRef } });
+
+  expect(request).toHaveBeenCalledWith('/api/users/me/profile', {
+    method: 'PATCH',
+    body: {
+      avatar_type: 'uploaded',
+      avatar_ref: '/api/media/avatars/0af0a8bd-9381-4778-95a8-82bf59b1ef2f',
+    },
+  });
+  expect(() => toUploadedAvatarReference('https://untrusted.example/avatar.png')).toThrow(
+    'Сервер вернул некорректную ссылку на аватар.',
+  );
 });
 
 test('uses protected two-step e-mail and password flows', async () => {

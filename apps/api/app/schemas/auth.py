@@ -65,7 +65,7 @@ class RegisterCompleteRequest(BaseModel):
     language: str = 'ru'
     registration_country: str = Field(pattern=r'^(RU|KZ|KG|UA|BY|UZ)$')
     design_theme: str = 'halo'
-    display_name: str | None = Field(default=None, max_length=80)
+    display_name: str
     avatar_type: str = Field(default='built_in', max_length=32)
     avatar_ref: str = Field(default='animal-01', max_length=255)
     accepted_terms: bool = False

@@ -11,6 +11,7 @@ import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
 import { AppScreen } from '../../../ui/AppScreen';
 import { EmptyState } from '../../../ui/EmptyState';
 import { IconButton } from '../../../ui/IconButton';
+import { ChatAvatar } from '../../chats/components/ChatAvatar';
 import { getBlockedUsers, unblockUser, type BlockedUser } from '../api/safetyApi';
 
 export function BlockedUsersScreen() {
@@ -90,7 +91,12 @@ export function BlockedUsersScreen() {
         <View style={styles.list}>
           {users.map(user => (
             <View key={user.user_id} style={[sharedStyles.elevatedCard, styles.userCard]}>
-              <View style={styles.avatar}><Text style={styles.avatarLabel}>{user.display_name.trim().charAt(0).toUpperCase() || 'A'}</Text></View>
+              <ChatAvatar
+                avatarRef={user.avatar_ref}
+                avatarType={user.avatar_type}
+                label={user.display_name}
+                size="regular"
+              />
               <View style={styles.userCopy}>
                 <Text numberOfLines={1} style={styles.userName}>{user.display_name}</Text>
                 {user.username ? <Text style={styles.username}>@{user.username}</Text> : null}
@@ -124,8 +130,6 @@ function createStyles(colors: AppColors) {
   retryLabel: { color: colors.primary, fontSize: 15, fontWeight: '700' },
   list: { gap: spacing.sm, marginTop: spacing.lg },
   userCard: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm, padding: spacing.sm },
-  avatar: { alignItems: 'center', backgroundColor: colors.surfaceRaised, borderRadius: 24, height: 48, justifyContent: 'center', width: 48 },
-  avatarLabel: { color: colors.text, fontSize: 18, fontWeight: '700' },
   userCopy: { flex: 1 },
   userName: { color: colors.text, fontSize: 16, fontWeight: '700' },
   username: { color: colors.primary, fontSize: 14, marginTop: 2 },

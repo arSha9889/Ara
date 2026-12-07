@@ -1,7 +1,9 @@
 import {
   chatPreview,
   chatTitle,
+  formatMessageDayLabel,
   groupLifecycleText,
+  isNewMessageDay,
   type ChatPresentationCopy,
 } from '../src/features/chats/chatPresentation';
 import type { Chat, ChatPreviewMessage } from '../src/features/chats/api/chatApi';
@@ -64,6 +66,21 @@ const message: ChatPreviewMessage = {
   media_name: null,
   created_at: '2026-08-23T08:00:00Z',
 };
+
+const messageDateCopy = {
+  today: 'Сегодня',
+  yesterday: 'Вчера',
+};
+
+function localTimestamp(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute = 0,
+): string {
+  return new Date(year, month, day, hour, minute).toISOString();
+}
 
 test('uses the peer display name for a direct chat', () => {
   expect(chatTitle(chat, copy)).toBe('Анна');
@@ -132,4 +149,48 @@ test('uses a neutral fallback for malformed or unknown group lifecycle payloads'
     'Group activity',
   );
   expect(groupLifecycleText('backend JSON must not be shown', copy)).toBe('Group activity');
+});
+
+test('detects local calendar day boundaries between chat messages', () => {
+  const first = { created_at: localTimestamp(2026, 9, 8, 10) };
+
+  expect(isNewMessageDay(first, { created_at: localTimestamp(2026, 9, 8, 18) })).toBe(false);
+  expect(isNewMessageDay(first, { created_at: localTimestamp(2026, 9, 9, 10) })).toBe(true);
+  expect(isNewMessageDay(first, { created_at: 'not-a-date' })).toBe(false);
+});
+
+test('uses localized labels for today and yesterday', () => {
+  const now = new Date(2026, 9, 8, 12);
+
+  expect(formatMessageDayLabel(localTimestamp(2026, 9, 8, 10), 'ru', messageDateCopy, now)).toBe(
+    'Сегодня',
+  );
+  expect(
+    formatMessageDayLabel(
+      localTimestamp(2026, 9, 7, 10),
+      'en',
+      { today: 'Today', yesterday: 'Yesterday' },
+      now,
+    ),
+  ).toBe('Yesterday');
+});
+
+test('keeps dates unambiguous by including the year only outside the current year', () => {
+  const now = new Date(2026, 5, 15, 12);
+  const thisYear = formatMessageDayLabel(
+    localTimestamp(2026, 0, 10, 10),
+    'en',
+    messageDateCopy,
+    now,
+  );
+  const previousYear = formatMessageDayLabel(
+    localTimestamp(2025, 0, 10, 10),
+    'en',
+    messageDateCopy,
+    now,
+  );
+
+  expect(thisYear).toMatch(/\d/);
+  expect(thisYear).not.toContain('2026');
+  expect(previousYear).toContain('2025');
 });

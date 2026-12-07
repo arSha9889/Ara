@@ -1,5 +1,6 @@
 import { apiClient } from '../../../infrastructure/http/apiClient';
 import type { AuthSession, SessionUser } from '../../../infrastructure/storage/sessionStore';
+import { normalizeDisplayName } from '../../profile/displayName';
 import type { RegistrationCountry } from '../registrationCountry';
 
 interface LoginResponse {
@@ -122,7 +123,7 @@ export async function completeRegistration(input: RegistrationInput): Promise<Au
       language: input.language,
       registration_country: input.country,
       design_theme: 'halo',
-      display_name: input.displayName.trim() || undefined,
+      display_name: normalizeDisplayName(input.displayName),
       avatar_type: 'built_in',
       avatar_ref: 'animal-01',
       accepted_terms: true,

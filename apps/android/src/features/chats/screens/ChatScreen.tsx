@@ -61,7 +61,14 @@ import {
 } from '../media/mediaClient';
 import { videoNoteRecordingErrorKey } from '../media/mediaError';
 import { callHistoryStatusKey, parseCallHistoryEvent } from '../callHistory';
-import { attachmentLabel, type AttachmentPresentationCopy } from '../chatPresentation';
+import {
+  attachmentLabel,
+  formatConversationTime,
+  formatMessageDayLabel,
+  isNewMessageDay,
+  type AttachmentPresentationCopy,
+  type MessageDatePresentationCopy,
+} from '../chatPresentation';
 import { mergeChatMessages, upsertChatMessage } from '../messageState';
 import { useI18n } from '../../../localization/I18nProvider';
 import type { TranslationKey } from '../../../localization/messages';
@@ -75,6 +82,7 @@ import { AnimatedPhotoViewer } from '../../../ui/AnimatedPhotoViewer';
 import { AraGlassSurface } from '../../../ui/AraGlassSurface';
 import { AppScreen } from '../../../ui/AppScreen';
 import { ChatAvatar } from '../components/ChatAvatar';
+import { ChatDateSeparator } from '../components/ChatDateSeparator';
 import { EmptyState } from '../../../ui/EmptyState';
 import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';
@@ -186,6 +194,10 @@ export function ChatScreen({ navigation, route }: Props) {
     video: t('chatVideo'),
     videoNote: t('chatVideoNote'),
     voice: t('chatVoice'),
+  };
+  const messageDateCopy: MessageDatePresentationCopy = {
+    today: t('chatDateToday'),
+    yesterday: t('chatDateYesterday'),
   };
 
   const clearTargetHighlightTimer = useCallback((): void => {
@@ -1242,7 +1254,7 @@ export function ChatScreen({ navigation, route }: Props) {
             <Text style={styles.callHistoryTitle}>{callTypeLabel}</Text>
             <Text style={styles.callHistoryStatus}>{statusLabel}</Text>
             <Text style={styles.callHistoryTime}>
-              {formatMessageTime(item.created_at, language)}
+              {formatConversationTime(item.created_at, language)}
             </Text>
           </View>
           <Pressable
@@ -1425,7 +1437,7 @@ export function ChatScreen({ navigation, route }: Props) {
                   isOwn && styles.messageMetaTextOwn,
                 ]}
               >
-                {formatMessageTime(item.created_at, language)}
+                {formatConversationTime(item.created_at, language)}
               </Text>
             </View>
           </Pressable>
@@ -1475,6 +1487,27 @@ export function ChatScreen({ navigation, route }: Props) {
             ? t('chatVideo')
             : t('chatFile')
     : '';
+  const firstMessageDayLabel = messages.length
+    ? formatMessageDayLabel(messages[0].created_at, language, messageDateCopy)
+    : '';
+  const nextMessageById = new Map<string, ChatMessage>();
+  for (let index = 0; index < messages.length - 1; index += 1) {
+    nextMessageById.set(messages[index].id, messages[index + 1]);
+  }
+
+  function renderMessageDaySeparator({ leadingItem }: { leadingItem: ChatMessage }) {
+    const trailingItem = nextMessageById.get(leadingItem.id);
+    if (!trailingItem) {
+      return null;
+    }
+
+    if (!isNewMessageDay(leadingItem, trailingItem)) {
+      return null;
+    }
+
+    const label = formatMessageDayLabel(trailingItem.created_at, language, messageDateCopy);
+    return label ? <ChatDateSeparator label={label} /> : null;
+  }
 
   return (
     <KeyboardAvoidingView
@@ -1627,6 +1660,10 @@ export function ChatScreen({ navigation, route }: Props) {
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             keyExtractor={message => message.id}
+            ItemSeparatorComponent={renderMessageDaySeparator}
+            ListHeaderComponent={
+              firstMessageDayLabel ? <ChatDateSeparator label={firstMessageDayLabel} /> : undefined
+            }
             ListEmptyComponent={
               !error ? (
                 <EmptyState
@@ -2471,19 +2508,6 @@ export function ChatScreen({ navigation, route }: Props) {
       />
     </KeyboardAvoidingView>
   );
-}
-
-function formatMessageTime(value: string, language: 'ru' | 'en'): string {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
 }
 
 function formatAttachmentSize(value: number): string {

@@ -17,6 +17,7 @@ import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import type { MainTabParamList } from '../../../navigation/MainTabs';
 import { authErrorKey } from '../../auth/authError';
 import { createDirectChatForUser } from '../../chats/api/chatApi';
+import { ChatAvatar } from '../../chats/components/ChatAvatar';
 import { useSession } from '../../auth/session/useSession';
 import { useI18n } from '../../../localization/I18nProvider';
 import { spacing, type AppColors } from '../../../theme/theme';
@@ -38,10 +39,6 @@ import {
 
 function publicUserName(user: PublicUser, fallback: string): string {
   return user.profile?.display_name || user.profile?.username || fallback;
-}
-
-function firstLetter(value: string): string {
-  return value.trim().charAt(0).toUpperCase() || 'A';
 }
 
 export function SearchScreen() {
@@ -274,9 +271,12 @@ export function SearchScreen() {
                 onPress={() => setSelectedUser(user)}
                 style={({ pressed }) => [styles.result, pressed && styles.resultPressed]}
               >
-                <View accessibilityElementsHidden style={styles.avatar}>
-                  <Text style={styles.avatarLetter}>{firstLetter(name)}</Text>
-                </View>
+                <ChatAvatar
+                  avatarRef={user.profile?.avatar_ref}
+                  avatarType={user.profile?.avatar_type}
+                  label={name}
+                  size="regular"
+                />
                 <View style={styles.resultCopy}>
                   <View style={styles.resultTitleRow}>
                     <Text numberOfLines={1} style={styles.resultName}>{name}</Text>
@@ -301,9 +301,12 @@ export function SearchScreen() {
       >
           <View>
             <View style={styles.sheetHandle} />
-            <View accessibilityElementsHidden style={styles.sheetAvatar}>
-              <Text style={styles.sheetAvatarLetter}>{firstLetter(selectedName)}</Text>
-            </View>
+            <ChatAvatar
+              avatarRef={selectedUser?.profile?.avatar_ref}
+              avatarType={selectedUser?.profile?.avatar_type}
+              label={selectedName}
+              size="large"
+            />
             <View style={styles.sheetTitleRow}>
               <Text numberOfLines={1} style={styles.sheetTitle}>{selectedName}</Text>
               {selectedUser?.is_official ? <Text accessibilityLabel={t('officialAccount')} style={styles.officialMark}>✓</Text> : null}
@@ -455,21 +458,6 @@ function createStyles(colors: AppColors) {
   resultPressed: {
     backgroundColor: colors.surface,
   },
-  avatar: {
-    alignItems: 'center',
-    backgroundColor: colors.surfaceRaised,
-    borderColor: colors.glassBorder,
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 48,
-    justifyContent: 'center',
-    width: 48,
-  },
-  avatarLetter: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '700',
-  },
   resultCopy: {
     flex: 1,
   },
@@ -510,21 +498,6 @@ function createStyles(colors: AppColors) {
     marginBottom: spacing.lg,
     opacity: 0.7,
     width: 40,
-  },
-  sheetAvatar: {
-    alignItems: 'center',
-    backgroundColor: colors.accentSubtle,
-    borderColor: colors.accent,
-    borderRadius: 38,
-    borderWidth: 1,
-    height: 76,
-    justifyContent: 'center',
-    width: 76,
-  },
-  sheetAvatarLetter: {
-    color: colors.text,
-    fontSize: 29,
-    fontWeight: '700',
   },
   sheetTitleRow: {
     alignItems: 'center',

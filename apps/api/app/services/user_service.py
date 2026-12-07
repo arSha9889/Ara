@@ -5,7 +5,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.config import settings
 from app.domain.nexus_id import is_valid_nexus_id
-from app.domain.validators import is_valid_username
+from app.domain.validators import is_valid_display_name, is_valid_username, normalize_display_name
 from app.models.users import User, UserProfile
 from app.schemas.users import ProfileUpdateRequest, PublicUserOut, PublicUserProfileOut
 from app.services.auth_service import AuthError, get_user_with_profile, to_user_out
@@ -26,9 +26,9 @@ async def update_profile(session: AsyncSession, user_id, request: ProfileUpdateR
     if not profile:
         raise AuthError('Profile not found')
     if request.display_name is not None:
-        display_name = request.display_name.strip()
-        if not display_name:
-            raise AuthError('Display name is required')
+        display_name = normalize_display_name(request.display_name)
+        if not is_valid_display_name(display_name):
+            raise AuthError('Имя должно содержать от 2 до 30 букв; разрешены одиночные пробелы, дефисы и апострофы')
         profile.display_name = display_name
     username_changed = False
     if request.username is not None and request.username != profile.username:

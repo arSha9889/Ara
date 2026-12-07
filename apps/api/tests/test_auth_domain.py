@@ -131,6 +131,7 @@ def test_phone_country_api_contracts_include_belarus_and_uzbekistan() -> None:
 
     registration = RegisterCompleteRequest(
         email_verification_id=uuid4(),
+        display_name='Belarus User',
         username='belarususer',
         password='password123',
         device_id='device-123',
@@ -144,6 +145,7 @@ def test_phone_country_api_contracts_include_belarus_and_uzbekistan() -> None:
 def test_registration_country_is_required_and_cannot_be_global() -> None:
     request = {
         'email_verification_id': uuid4(),
+        'display_name': 'Country User',
         'username': 'countryuser',
         'password': 'password123',
         'device_id': 'device-123',
@@ -162,6 +164,7 @@ def test_registration_country_is_required_and_cannot_be_global() -> None:
 def test_registration_empty_pin_is_treated_as_absent() -> None:
     registration = RegisterCompleteRequest(
         email_verification_id=uuid4(),
+        display_name='Without Pin',
         username='withoutpin',
         password='password123',
         pin='',
@@ -180,6 +183,7 @@ def test_registration_theme_validation_allows_only_active_themes() -> None:
         _validate_registration_request(
             RegisterCompleteRequest(
                 email_verification_id=uuid4(),
+                display_name='Theme User',
                 username='themeuser',
                 password='password123',
                 device_id='device-123',
@@ -195,6 +199,7 @@ def test_registration_theme_validation_allows_only_active_themes() -> None:
             _validate_registration_request(
                 RegisterCompleteRequest(
                     email_verification_id=uuid4(),
+                    display_name='Theme User',
                     username='themeuser',
                     password='password123',
                     device_id='device-123',
@@ -314,6 +319,7 @@ async def test_deleting_account_releases_email_for_new_registration(anyio_backen
                 session,
                 RegisterCompleteRequest(
                     email_verification_id=verification.id,
+                    display_name='Replacement User',
                     username='replacementuser',
                     password='password123',
                     device_id='new-account-device',
@@ -358,6 +364,7 @@ async def test_registration_limit_blocks_new_accounts(anyio_backend) -> None:
                     session,
                     RegisterCompleteRequest(
                         email_verification_id=uuid4(),
+                        display_name='Over Limit',
                         username='overlimit',
                         password='password123',
                         device_id='device-over-limit',
@@ -405,6 +412,7 @@ async def test_smtp_verified_registration_creates_active_email_account(anyio_bac
                 session,
                 RegisterCompleteRequest(
                     email_verification_id=verification.id,
+                    display_name='Dev Confirm',
                     username='devconfirm',
                     password='password123',
                     device_id='device-dev-confirmation',

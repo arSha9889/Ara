@@ -47,9 +47,13 @@ import {
 } from '../api/chatApi';
 import {
   attachmentLabel,
+  formatConversationTime,
+  formatMessageDayLabel,
   groupLifecycleText,
+  isNewMessageDay,
   type AttachmentPresentationCopy,
   type ChatPresentationCopy,
+  type MessageDatePresentationCopy,
 } from '../chatPresentation';
 import {
   ChatFileAttachment,
@@ -59,6 +63,7 @@ import {
   ChatVoiceAttachment,
 } from '../components/ChatAttachmentContent';
 import { ChatAvatar } from '../components/ChatAvatar';
+import { ChatDateSeparator } from '../components/ChatDateSeparator';
 import {
   discardChatAttachmentDraft,
   pickChatDocument,
@@ -82,18 +87,6 @@ const REACTION_EMOJIS = ['👍', '❤️', '🔥', '😂', '😮', '😢'] as co
 interface PhotoViewerState {
   name: string;
   uri: string;
-}
-
-function messageTime(value: string, language: 'ru' | 'en'): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
 }
 
 function messagePreview(
@@ -174,6 +167,10 @@ export function GroupChatScreen({ navigation, route }: Props) {
     }),
     [attachmentCopy, t],
   );
+  const messageDateCopy: MessageDatePresentationCopy = {
+    today: t('chatDateToday'),
+    yesterday: t('chatDateYesterday'),
+  };
 
   useEffect(() => {
     let active = true;
@@ -571,7 +568,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
       return (
         <View accessibilityLabel={t('groupSystemMessage')} style={styles.systemMessage}>
           <Text style={styles.systemMessageText}>{groupLifecycleText(item.payload, presentationCopy)}</Text>
-          <Text style={styles.systemMessageTime}>{messageTime(item.created_at, language)}</Text>
+          <Text style={styles.systemMessageTime}>{formatConversationTime(item.created_at, language)}</Text>
         </View>
       );
     }
@@ -639,7 +636,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
             <View style={styles.messageMeta}>
               {item.is_pinned ? <Icon color={isOwn ? colors.onAccent : colors.accent} name="pin" size={13} /> : null}
               {item.edited_at ? <Text style={[styles.messageMetaText, isOwn && styles.messageMetaTextOwn]}>{t('messageEdited')}</Text> : null}
-              <Text style={[styles.messageMetaText, isOwn && styles.messageMetaTextOwn]}>{messageTime(item.created_at, language)}</Text>
+              <Text style={[styles.messageMetaText, isOwn && styles.messageMetaTextOwn]}>{formatConversationTime(item.created_at, language)}</Text>
             </View>
           </Pressable>
           {!item.deleted_at && item.reactions.length > 0 ? (
@@ -671,6 +668,27 @@ export function GroupChatScreen({ navigation, route }: Props) {
         ? t('chatVideo')
         : t('chatFile')
     : '';
+  const firstMessageDayLabel = messages.length
+    ? formatMessageDayLabel(messages[0].created_at, language, messageDateCopy)
+    : '';
+  const nextMessageById = new Map<string, ChatMessage>();
+  for (let index = 0; index < messages.length - 1; index += 1) {
+    nextMessageById.set(messages[index].id, messages[index + 1]);
+  }
+
+  function renderMessageDaySeparator({ leadingItem }: { leadingItem: ChatMessage }) {
+    const trailingItem = nextMessageById.get(leadingItem.id);
+    if (!trailingItem) {
+      return null;
+    }
+
+    if (!isNewMessageDay(leadingItem, trailingItem)) {
+      return null;
+    }
+
+    const label = formatMessageDayLabel(trailingItem.created_at, language, messageDateCopy);
+    return label ? <ChatDateSeparator label={label} /> : null;
+  }
 
   return (
     <KeyboardAvoidingView behavior={Platform.select({ android: 'height', ios: 'padding' })} style={styles.keyboardAvoidingView}>
@@ -696,7 +714,9 @@ export function GroupChatScreen({ navigation, route }: Props) {
           <FlatList
             contentContainerStyle={messages.length === 0 ? styles.emptyList : styles.messageList}
             data={messages}
+            ItemSeparatorComponent={renderMessageDaySeparator}
             keyExtractor={message => message.id}
+            ListHeaderComponent={firstMessageDayLabel ? <ChatDateSeparator label={firstMessageDayLabel} /> : undefined}
             ListEmptyComponent={<EmptyState description={t('messagesEmptyDescription')} title={t('messagesEmptyTitle')} />}
             onContentSizeChange={() => { if (!route.params.targetMessageId) { messageList.current?.scrollToEnd({ animated: false }); } }}
             onScrollToIndexFailed={() => messageList.current?.scrollToEnd({ animated: true })}

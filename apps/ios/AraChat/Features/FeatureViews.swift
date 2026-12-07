@@ -2,85 +2,114 @@ import SwiftUI
 
 struct RootView: View {
     @AppStorage("arachat.onboarding.completed") private var hasCompletedOnboarding = false
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var sessionManager: SessionManager
 
     var body: some View {
         Group {
-            if hasCompletedOnboarding {
-                AppShell()
-            } else {
+            if !hasCompletedOnboarding {
                 OnboardingView {
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    withAnimation(.easeInOut(duration: 0.28)) {
                         hasCompletedOnboarding = true
                     }
                 }
+            } else {
+                switch sessionManager.state {
+                case .restoring:
+                    SessionRestoringView()
+                case .anonymous:
+                    AuthenticationGate()
+                case .authenticated:
+                    AppShell()
+                }
             }
+        }
+        .preferredColorScheme(store.appearance.colorScheme)
+        .task {
+            await sessionManager.bootstrap()
         }
     }
 }
 
 private struct OnboardingView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let finish: () -> Void
 
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
     var body: some View {
         ZStack {
-            store.palette.onboardingGradient
-                .ignoresSafeArea()
+            LinearGradient(
+                colors: [theme.canvas, theme.canvasMuted, theme.surface],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
 
             Circle()
-                .fill(Color.white.opacity(0.12))
-                .frame(width: 340, height: 340)
-                .offset(x: 125, y: -270)
+                .fill(theme.accent.opacity(0.16))
+                .frame(width: 360, height: 360)
+                .offset(x: 146, y: -286)
                 .accessibilityHidden(true)
 
-            VStack(spacing: 0) {
+            Circle()
+                .fill(theme.accent.opacity(0.08))
+                .frame(width: 240, height: 240)
+                .offset(x: -158, y: 294)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text("ARACHAT")
+                    .font(.caption.weight(.bold))
+                    .tracking(1.5)
+                    .foregroundColor(theme.textMuted)
+                    .padding(.top, 20)
+
                 Spacer()
 
                 ZStack {
-                    Circle()
-                        .fill(Color.white.opacity(0.17))
-                        .frame(width: 132, height: 132)
-                    Image(systemName: "bird.fill")
-                        .font(.system(size: 56, weight: .semibold))
-                        .foregroundColor(.white)
+                    RoundedRectangle(cornerRadius: 34, style: .continuous)
+                        .fill(theme.accentSubtle)
+                        .frame(width: 136, height: 136)
+                        .rotationEffect(.degrees(-10))
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .font(.system(size: 52, weight: .semibold))
+                        .foregroundColor(theme.accent)
                         .accessibilityHidden(true)
                 }
                 .padding(.bottom, 32)
 
-                Text("AraChat")
-                    .font(.largeTitle.bold())
-                    .foregroundColor(.white)
+                Text("Ближе к важным людям.")
+                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                    .foregroundColor(theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                Text("Спокойное место для важных разговоров")
+                Text("Личные разговоры и группы в одном спокойном пространстве.")
                     .font(.title3)
-                    .foregroundColor(.white.opacity(0.86))
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 12)
-                    .padding(.horizontal, 40)
+                    .foregroundColor(theme.textMuted)
+                    .padding(.top, 14)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer()
 
-                VStack(spacing: 12) {
+                VStack(spacing: 14) {
                     Button(action: finish) {
                         Text("Продолжить")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .frame(maxWidth: .infinity, minHeight: 54)
                     }
-                    .buttonStyle(PrimaryOnDarkButtonStyle())
-                    .accessibilityHint("Откроет главную страницу AraChat")
+                    .buttonStyle(FilledActionButtonStyle())
+                    .accessibilityHint("Открывает вход в AraChat")
 
-                    Text("Продолжая, вы принимаете Условия использования и Политику конфиденциальности")
+                    Text("Войдите в аккаунт, чтобы синхронизировать чаты и сообщения.")
                         .font(.footnote)
-                        .foregroundColor(.white.opacity(0.72))
+                        .foregroundColor(theme.textFaint)
                         .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 32)
+                .padding(.bottom, 18)
             }
+            .padding(.horizontal, 24)
         }
-        .accessibilityElement(children: .contain)
         .transaction { transaction in
             if reduceMotion {
                 transaction.animation = nil
@@ -89,1104 +118,1156 @@ private struct OnboardingView: View {
     }
 }
 
-struct HomeView: View {
-    @EnvironmentObject private var store: AppStore
+private struct SessionRestoringView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                welcomeCard
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Сегодня в AraChat")
-                        .font(.title2.bold())
-                        .padding(.horizontal, 20)
-
-                    HStack(spacing: 12) {
-                        MetricCard(title: "Новых", value: "3", symbol: "bubble.left.and.bubble.right.fill", tint: store.palette.accent)
-                        MetricCard(title: "В сети", value: "8", symbol: "circle.fill", tint: Color.green)
-                    }
-                    .padding(.horizontal, 20)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Продолжить разговор")
-                            .font(.title2.bold())
-                        Spacer()
-                        Button("Все чаты") {
-                            store.selectedTab = .chats
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 20)
-
-                    ForEach(store.conversations.filter { $0.kind == .direct }.prefix(3)) { conversation in
-                        NavigationLink(destination: ConversationView(conversationID: conversation.id)) {
-                            ConversationRow(conversation: conversation)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .padding(.horizontal, 16)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Каналы")
-                        .font(.title2.bold())
-                        .padding(.horizontal, 20)
-
-                    ForEach(store.channels.prefix(1)) { channel in
-                        NavigationLink(destination: ChannelDetailView(channel: channel)) {
-                            ChannelHighlightCard(channel: channel)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .padding(.horizontal, 20)
-                    }
-                }
-            }
-            .padding(.vertical, 20)
-        }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle("Главная")
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    store.selectedTab = .search
-                } label: {
-                    Image(systemName: "square.and.pencil")
-                }
-                .accessibilityLabel("Начать новый разговор")
-                .frame(minWidth: 44, minHeight: 44)
-            }
-        }
-    }
-
-    private var welcomeCard: some View {
-        ZStack(alignment: .bottomLeading) {
-            store.palette.onboardingGradient
-
-            Circle()
-                .fill(Color.white.opacity(0.12))
-                .frame(width: 160, height: 160)
-                .offset(x: 230, y: -75)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Добрый день, Артём")
-                    .font(.title2.bold())
-                    .foregroundColor(.white)
-                Text("У вас есть новые сообщения и один важный канал.")
-                    .font(.body)
-                    .foregroundColor(.white.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(20)
-        }
-        .frame(minHeight: 160)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 20)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct MetricCard: View {
-    let title: String
-    let value: String
-    let symbol: String
-    let tint: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: symbol)
-                .foregroundColor(tint)
-                .accessibilityHidden(true)
-            Text(value)
-                .font(.title.bold())
-            Text(title)
+        VStack(spacing: 14) {
+            ProgressView()
+                .tint(theme.accent)
+            Text("Восстанавливаем сессию")
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundColor(theme.textMuted)
         }
-        .frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
-        .padding(16)
-        .araCard()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.canvas.ignoresSafeArea())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(value) \(title.lowercased())")
     }
 }
 
-private enum ChatScope: String, CaseIterable, Identifiable {
+private struct AuthenticationGate: View {
+    var body: some View {
+        NavigationView {
+            LoginView()
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
+private enum ChatFilter: String, CaseIterable, Identifiable {
     case all = "Все"
-    case direct = "Личные"
-    case channels = "Каналы"
+    case unread = "Непрочитанные"
+    case personal = "Личные"
+    case groups = "Группы"
 
     var id: String { rawValue }
 }
 
 struct ChatsView: View {
-    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var sessionManager: SessionManager
+    @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
-    @State private var scope: ChatScope = .all
+    @State private var filter: ChatFilter = .all
 
-    private var visibleConversations: [Conversation] {
-        store.conversations.filter { conversation in
-            let inScope: Bool
-            switch scope {
-            case .all: inScope = true
-            case .direct: inScope = conversation.kind == .direct || conversation.kind == .saved
-            case .channels: inScope = conversation.kind == .channel
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    private var visibleRemoteChats: [RemoteChat] {
+        let currentUserID = sessionManager.currentSession?.user.id ?? ""
+
+        return sessionManager.chats.filter { chat in
+            let filterMatches: Bool
+            switch filter {
+            case .all:
+                filterMatches = true
+            case .unread:
+                filterMatches = chat.unreadCount > 0
+            case .personal:
+                filterMatches = chat.type == "direct" || chat.type == "saved"
+            case .groups:
+                filterMatches = chat.type == "group"
             }
-            return inScope && (query.isEmpty || conversation.name.localizedCaseInsensitiveContains(query) || conversation.preview.localizedCaseInsensitiveContains(query))
+
+            let searchMatches = query.isEmpty ||
+                chat.displayTitle.localizedCaseInsensitiveContains(query) ||
+                chat.previewText(currentUserID: currentUserID).localizedCaseInsensitiveContains(query)
+            return filterMatches && searchMatches
+        }
+    }
+
+    @ViewBuilder
+    private var remoteChatSections: some View {
+        if sessionManager.currentSession?.user.legalDocumentsCurrent == false {
+            Section {
+                LegalDocumentsNoticeRow()
+            }
+            .listRowBackground(theme.canvas)
+        } else if sessionManager.isLoadingChats && sessionManager.chats.isEmpty {
+            Section {
+                RemoteChatLoadingRow()
+            }
+            .listRowBackground(theme.canvas)
+        } else if let errorMessage = sessionManager.chatsErrorMessage, sessionManager.chats.isEmpty {
+            Section {
+                RemoteChatErrorRow(message: errorMessage) {
+                    Task { await sessionManager.loadChats() }
+                }
+            }
+            .listRowBackground(theme.canvas)
+        } else {
+            if visibleRemoteChats.isEmpty {
+                Section {
+                    RemoteChatEmptyRow(isSearching: !query.isEmpty || filter != .all)
+                }
+                .listRowBackground(theme.canvas)
+            } else {
+                Section("Сообщения") {
+                    ForEach(visibleRemoteChats) { chat in
+                        RemoteChatListItem(chat: chat)
+                    }
+                }
+            }
+
+            if let errorMessage = sessionManager.chatsErrorMessage {
+                Section {
+                    RemoteChatErrorRow(message: errorMessage) {
+                        Task { await sessionManager.loadChats() }
+                    }
+                }
+                .listRowBackground(theme.canvas)
+            }
         }
     }
 
     var body: some View {
         List {
             Section {
-                Picker("Фильтр чатов", selection: $scope) {
-                    ForEach(ChatScope.allCases) { scope in
-                        Text(scope.rawValue).tag(scope)
-                    }
-                }
-                .pickerStyle(SegmentedPickerStyle())
-                .padding(.vertical, 4)
-                .accessibilityLabel("Фильтр чатов")
+                ChatFolderPicker(selection: $filter, filters: ChatFilter.allCases)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .listRowBackground(theme.canvas)
             }
 
-            if scope != .direct {
-                Section("Каналы") {
-                    ForEach(store.channels) { channel in
-                        NavigationLink(destination: ChannelDetailView(channel: channel)) {
-                            ChannelRow(channel: channel)
-                        }
-                    }
-                }
-            }
-
-            Section(scope == .channels ? "Все публичные каналы" : "Сообщения") {
-                ForEach(visibleConversations.filter { $0.kind != .channel }) { conversation in
-                    NavigationLink(destination: ConversationView(conversationID: conversation.id)) {
-                        ConversationRow(conversation: conversation)
-                    }
-                }
-            }
+            remoteChatSections
         }
-        .listStyle(InsetGroupedListStyle())
+        .listStyle(PlainListStyle())
+        .background(theme.canvas)
         .navigationTitle("Чаты")
-        .searchable(text: $query, prompt: "Поиск в чатах")
+        .searchable(text: $query, prompt: "Поиск в AraChat")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    Button("Новый чат") {
-                        store.selectedTab = .search
-                    }
-                    Button("Новый канал") { }
-                        .disabled(true)
+                Button {
+                    Task { await sessionManager.loadChats() }
                 } label: {
-                    Image(systemName: "square.and.pencil")
+                    Image(systemName: "arrow.clockwise")
+                        .frame(minWidth: 44, minHeight: 44)
                 }
-                .accessibilityLabel("Новое")
+                .disabled(sessionManager.isLoadingChats)
+                .accessibilityLabel("Обновить чаты")
             }
+        }
+        .refreshable {
+            await sessionManager.loadChats()
+        }
+        .task(id: sessionManager.currentSession?.accessToken) {
+            await sessionManager.loadChats()
         }
     }
 }
 
-private struct ConversationRow: View {
-    let conversation: Conversation
+private struct ChatFolderPicker: View {
+    @Binding var selection: ChatFilter
+    let filters: [ChatFilter]
+
+    private var folders: some View {
+        HStack(spacing: 8) {
+            ForEach(filters) { filter in
+                ChatFolderChip(filter: filter, selection: $selection)
+            }
+        }
+    }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 8) {
+                    folders
+                }
+            } else {
+                folders
+            }
+        }
+        .accessibilityLabel("Папки чатов")
+    }
+}
+
+private struct ChatFolderChip: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let filter: ChatFilter
+    @Binding var selection: ChatFilter
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+    private var isSelected: Bool { selection == filter }
+
+    var body: some View {
+        Button {
+            selection = filter
+        } label: {
+            if isSelected {
+                Text(filter.rawValue)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(theme.onAccent)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(Capsule().fill(theme.accent))
+            } else {
+                Text(filter.rawValue)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(theme.textMuted)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .liquidGlass(cornerRadius: 18)
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct RemoteChatListItem: View {
+    @EnvironmentObject private var sessionManager: SessionManager
+    let chat: RemoteChat
+
+    var body: some View {
+        NavigationLink(destination: RemoteChatDetailView(chat: chat)) {
+            RemoteChatRow(
+                chat: chat,
+                currentUserID: sessionManager.currentSession?.user.id ?? ""
+            )
+        }
+    }
+}
+
+private struct RemoteChatRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let chat: RemoteChat
+    let currentUserID: String
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarView(symbol: conversation.symbol, name: conversation.name, size: 52)
+            AvatarView(
+                symbol: chat.symbol,
+                name: chat.displayTitle,
+                size: 54,
+                isOnline: chat.isOnline
+            )
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(conversation.name)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Text(chat.displayTitle)
                         .font(.headline)
+                        .foregroundColor(theme.text)
                         .lineLimit(1)
-                    if conversation.isOfficial {
+                    if chat.isOfficialAccount {
                         Image(systemName: "checkmark.seal.fill")
-                            .foregroundColor(.blue)
+                            .foregroundColor(theme.accent)
                             .accessibilityLabel("Официальный аккаунт")
                     }
+                    if !chat.notificationsEnabled {
+                        Image(systemName: "bell.slash.fill")
+                            .font(.caption)
+                            .foregroundColor(theme.textFaint)
+                            .accessibilityLabel("Уведомления выключены")
+                    }
                     Spacer(minLength: 8)
-                    Text(conversation.time)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    if !chat.updatedTimeLabel().isEmpty {
+                        Text(chat.updatedTimeLabel())
+                            .font(.caption)
+                            .foregroundColor(chat.unreadCount > 0 ? theme.accent : theme.textFaint)
+                    }
                 }
 
-                HStack(spacing: 8) {
-                    Text(conversation.preview)
+                HStack(spacing: 6) {
+                    Text(chat.previewText(currentUserID: currentUserID))
                         .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(theme.textMuted)
                         .lineLimit(1)
-                    Spacer(minLength: 8)
-                    if conversation.unreadCount > 0 {
-                        Text("\(conversation.unreadCount)")
-                            .font(.caption2.bold())
-                            .foregroundColor(.white)
+                    Spacer(minLength: 6)
+                    if chat.unreadCount > 0 {
+                        Text("\(chat.unreadCount)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(theme.onAccent)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .background(Capsule().fill(Color.accentColor))
-                            .accessibilityLabel("\(conversation.unreadCount) непрочитанных")
+                            .background(Capsule().fill(theme.accent))
+                            .accessibilityLabel("\(chat.unreadCount) непрочитанных")
                     }
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(chat.displayTitle). \(chat.previewText(currentUserID: currentUserID)). \(chat.unreadCount) непрочитанных")
+        .accessibilityHint("Открывает синхронизированный чат")
     }
 }
 
-private struct ChannelRow: View {
-    let channel: Channel
+private struct RemoteChatDetailView: View {
+    @EnvironmentObject private var sessionManager: SessionManager
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var draft = ""
+    @State private var olderMessagesAnchorID: String?
+    let chat: RemoteChat
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+    private var messages: [RemoteChatMessage] { sessionManager.messages(for: chat.id) }
+    private var currentUserID: String { sessionManager.currentSession?.user.id ?? "" }
+    private var isLoading: Bool { sessionManager.isLoadingMessages(for: chat.id) }
+    private var isLoadingOlder: Bool { sessionManager.isLoadingOlderMessages(for: chat.id) }
+    private var canLoadOlder: Bool { sessionManager.canLoadOlderMessages(for: chat.id) }
+    private var isSending: Bool { sessionManager.isSendingMessage(to: chat.id) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            AvatarView(symbol: channel.symbol, name: channel.title, size: 48)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(channel.title)
-                        .font(.headline)
-                    if channel.isOfficial {
-                        Image(systemName: "checkmark.seal.fill")
-                            .foregroundColor(.blue)
-                            .accessibilityLabel("Официальный канал")
-                    }
+        VStack(spacing: 0) {
+            messageContent
+
+            if let sendError = sessionManager.sendError(for: chat.id) {
+                RemoteSendErrorBanner(message: sendError) {
+                    sessionManager.clearSendError(for: chat.id)
                 }
-                Text("\(channel.subscriberCount) подписчиков")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundColor(.secondary.opacity(0.55))
-                .accessibilityHidden(true)
-        }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct CallsView: View {
-    @State private var showsDeviceNotice = false
-
-    var body: some View {
-        List {
-            Section {
-                Button {
-                    showsDeviceNotice = true
-                } label: {
-                    Label("Начать аудиозвонок", systemImage: "phone.fill")
-                        .frame(minHeight: 44)
-                }
-                Button {
-                    showsDeviceNotice = true
-                } label: {
-                    Label("Начать видеозвонок", systemImage: "video.fill")
-                        .frame(minHeight: 44)
-                }
-            } footer: {
-                Text("Звонки будут доступны после проверки CallKit, APNs, камеры и аудиосессии на физических устройствах.")
             }
 
-            Section("Недавние") {
-                CallHistoryRow(name: "Алина", symbol: "person.crop.circle.fill", detail: "Исходящий аудиозвонок · 4 мин", time: "вчера")
-                CallHistoryRow(name: "Марк", symbol: "person.crop.circle.fill", detail: "Нет ответа", time: "Пн")
-            }
-        }
-        .listStyle(InsetGroupedListStyle())
-        .navigationTitle("Звонки")
-        .alert("Нужна проверка на устройстве", isPresented: $showsDeviceNotice) {
-            Button("Понятно", role: .cancel) { }
-        } message: {
-            Text("Интерфейс готов, но вызов пока не запускается, чтобы не обещать неподтверждённую доставку и работу в фоне.")
-        }
-    }
-}
-
-private struct CallHistoryRow: View {
-    let name: String
-    let symbol: String
-    let detail: String
-    let time: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            AvatarView(symbol: symbol, name: name, size: 46)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.headline)
-                Label(detail, systemImage: detail == "Нет ответа" ? "phone.down.fill" : "phone.arrow.up.right.fill")
-                    .font(.subheadline)
-                    .foregroundColor(detail == "Нет ответа" ? .red : .secondary)
-            }
-            Spacer()
-            Text(time)
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct SearchView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var query = ""
-
-    private var results: [SearchPerson] {
-        SearchPerson.samples.filter {
-            query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.username.localizedCaseInsensitiveContains(query) || $0.arachatID.contains(query.replacingOccurrences(of: " ", with: ""))
-        }
-    }
-
-    var body: some View {
-        List {
-            Section {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "lock.shield.fill")
-                        .foregroundColor(store.palette.accent)
-                        .accessibilityHidden(true)
-                    Text("Ищите людей только по @username или AraChat ID. Имя и номер телефона не участвуют в глобальном поиске.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.vertical, 4)
-            }
-
-            Section(query.isEmpty ? "Недавние" : "Результаты") {
-                ForEach(results) { person in
-                    NavigationLink(destination: PublicProfileView(person: person)) {
-                        SearchResultRow(person: person)
+            RemoteMessageComposer(text: $draft, isSending: isSending) {
+                Task {
+                    let didSend = await sessionManager.sendPlainTextMessage(draft, to: chat.id)
+                    if didSend {
+                        draft = ""
                     }
                 }
             }
         }
-        .listStyle(InsetGroupedListStyle())
-        .navigationTitle("Поиск")
-        .searchable(text: $query, prompt: "@username или AraChat ID")
-    }
-}
-
-private struct SearchResultRow: View {
-    let person: SearchPerson
-
-    var body: some View {
-        HStack(spacing: 12) {
-            AvatarView(symbol: person.symbol, name: person.name, size: 48)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(person.name).font(.headline)
-                    if person.isOfficial {
-                        Image(systemName: "checkmark.seal.fill")
-                            .foregroundColor(.blue)
-                            .accessibilityLabel("Официальный аккаунт")
-                    }
-                }
-                Text(person.username)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct PublicProfileView: View {
-    @EnvironmentObject private var store: AppStore
-    let person: SearchPerson
-    @State private var isAdded = false
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                AvatarView(symbol: person.symbol, name: person.name, size: 92)
-                    .accessibilityHidden(true)
-                VStack(spacing: 6) {
-                    Text(person.name).font(.title2.bold())
-                    Text(person.username).foregroundColor(.secondary)
-                    Text(person.formattedAraChatID)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundColor(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-
-                AraCard {
-                    Text(person.bio)
-                        .font(.body)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                VStack(spacing: 12) {
-                    Button {
-                        store.selectedTab = .chats
-                    } label: {
-                        Label("Написать", systemImage: "bubble.left.fill")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(FilledActionButtonStyle(tint: store.palette.accent))
-
-                    Button {
-                        isAdded.toggle()
-                    } label: {
-                        Label(isAdded ? "В контактах" : "Добавить в контакты", systemImage: isAdded ? "checkmark" : "person.badge.plus")
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                    }
-                    .buttonStyle(OutlinedActionButtonStyle(tint: store.palette.accent))
-                }
-            }
-            .padding(20)
-        }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle("Профиль")
+        .background(theme.canvas.ignoresSafeArea())
+        .navigationTitle(chat.displayTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    Task { await sessionManager.loadMessages(chatID: chat.id) }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(isLoading)
+                .accessibilityLabel("Обновить сообщения")
+            }
+        }
+        .task(id: chat.id) {
+            await sessionManager.loadMessages(chatID: chat.id)
+        }
+    }
+
+    @ViewBuilder
+    private var messageContent: some View {
+        if isLoading && messages.isEmpty {
+            RemoteChatLoadingRow()
+        } else if let errorMessage = sessionManager.messageError(for: chat.id), messages.isEmpty {
+            RemoteMessageLoadErrorView(message: errorMessage) {
+                Task { await sessionManager.loadMessages(chatID: chat.id) }
+            }
+        } else if messages.isEmpty {
+            RemoteMessageEmptyView(name: chat.displayTitle)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        if canLoadOlder {
+                            RemoteOlderMessagesControl(isLoading: isLoadingOlder) {
+                                olderMessagesAnchorID = messages.first?.id
+                                Task { await sessionManager.loadOlderMessages(chatID: chat.id) }
+                            }
+                        }
+
+                        ForEach(messages) { message in
+                            RemoteMessageBubble(
+                                message: message,
+                                isOutgoing: message.senderID == currentUserID,
+                                showsSender: chat.type == "group"
+                            )
+                            .id(message.id)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 16)
+                }
+                .refreshable {
+                    await sessionManager.loadMessages(chatID: chat.id)
+                }
+                .onChange(of: messages.first?.id) { _ in
+                    guard let olderMessagesAnchorID else { return }
+                    proxy.scrollTo(olderMessagesAnchorID, anchor: .top)
+                    self.olderMessagesAnchorID = nil
+                }
+                .onChange(of: messages.last?.id) { lastID in
+                    guard let lastID else { return }
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo(lastID, anchor: .bottom)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if let errorMessage = sessionManager.messageError(for: chat.id) {
+                        RemoteMessageInlineError(message: errorMessage) {
+                            Task { await sessionManager.loadMessages(chatID: chat.id) }
+                        }
+                        .padding(.top, 8)
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct RemoteOlderMessagesControl: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let isLoading: Bool
+    let action: () -> Void
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if isLoading {
+                    ProgressView()
+                } else {
+                    Image(systemName: "arrow.up")
+                }
+                Text(isLoading ? "Загружаем сообщения…" : "Загрузить предыдущие сообщения")
+                    .font(.footnote.weight(.semibold))
+            }
+            .foregroundColor(theme.accent)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Capsule().fill(theme.surfaceRaised))
+            .overlay(Capsule().stroke(theme.borderSubtle, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(isLoading)
+        .accessibilityLabel(isLoading ? "Загружаем предыдущие сообщения" : "Загрузить предыдущие сообщения")
+    }
+}
+
+private struct RemoteMessageBubble: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let message: RemoteChatMessage
+    let isOutgoing: Bool
+    let showsSender: Bool
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    private var deliverySymbol: String? {
+        guard isOutgoing else { return nil }
+        switch message.deliveryStatus {
+        case "read": return "checkmark.circle.fill"
+        case "delivered", "sent": return "checkmark"
+        default: return "clock"
+        }
+    }
+
+    var body: some View {
+        HStack {
+            if isOutgoing { Spacer(minLength: 48) }
+
+            VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 5) {
+                if showsSender, !isOutgoing, let author = message.author?.displayName.trimmedRemoteName {
+                    HStack(spacing: 4) {
+                        Text(author)
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(theme.accent)
+                        if message.author?.isOfficial == true {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.caption)
+                                .foregroundColor(theme.accent)
+                                .accessibilityLabel("Официальный аккаунт")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if let reply = message.replyTo {
+                    HStack(spacing: 7) {
+                        Rectangle()
+                            .fill(isOutgoing ? theme.onAccent.opacity(0.58) : theme.accent)
+                            .frame(width: 3)
+                        Text(reply.displayText)
+                            .font(.caption)
+                            .lineLimit(2)
+                            .foregroundColor(isOutgoing ? theme.onAccent.opacity(0.78) : theme.textMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Text(message.displayText)
+                    .font(message.deletedAt == nil ? .body : .body.italic())
+                    .foregroundColor(message.deletedAt == nil ? (isOutgoing ? theme.onAccent : theme.text) : theme.textMuted)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 4) {
+                    if message.editedAt != nil {
+                        Text("изменено")
+                    }
+                    if !message.timeLabel.isEmpty {
+                        Text(message.timeLabel)
+                    }
+                    if let deliverySymbol {
+                        Image(systemName: deliverySymbol)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .font(.caption2)
+                .foregroundColor(isOutgoing ? theme.onAccent.opacity(0.72) : theme.textFaint)
+
+                if !message.reactions.isEmpty {
+                    Text(message.reactions.map { "\($0.emoji) \($0.count)" }.joined(separator: "  "))
+                        .font(.caption)
+                        .foregroundColor(isOutgoing ? theme.onAccent.opacity(0.86) : theme.textMuted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(isOutgoing ? theme.onAccent.opacity(0.16) : theme.accentSubtle))
+                }
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 10)
+            .background(isOutgoing ? theme.accent : theme.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(isOutgoing ? theme.accent : theme.borderSubtle, lineWidth: 1)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(isOutgoing ? "Вы" : message.author?.displayName ?? "Собеседник"). \(message.displayText). \(message.timeLabel)")
+
+            if !isOutgoing { Spacer(minLength: 48) }
+        }
+    }
+}
+
+private struct RemoteMessageComposer: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Binding var text: String
+    let isSending: Bool
+    let send: () -> Void
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+    private var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Сообщение", text: $text, onCommit: {
+                if hasText && !isSending {
+                    send()
+                }
+            })
+            .font(.body)
+            .foregroundColor(theme.text)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .liquidGlass(cornerRadius: 22)
+            .accessibilityLabel("Сообщение")
+            .onChange(of: text) { _ in
+                if text.count > 4_000 {
+                    text = String(text.prefix(4_000))
+                }
+            }
+
+            Button(action: send) {
+                Group {
+                    if isSending {
+                        ProgressView()
+                            .tint(theme.onAccent)
+                    } else {
+                        Image(systemName: "arrow.up")
+                            .font(.body.weight(.bold))
+                    }
+                }
+                .foregroundColor(theme.onAccent)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(theme.accent))
+            }
+            .disabled(!hasText || isSending)
+            .opacity(hasText && !isSending ? 1 : 0.55)
+            .accessibilityLabel(isSending ? "Отправляем сообщение" : "Отправить сообщение")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .liquidGlass(cornerRadius: 0, elevated: true)
+        .overlay(alignment: .top) {
+            Divider().background(theme.divider)
+        }
+    }
+}
+
+private struct RemoteMessageLoadErrorView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let message: String
+    let retry: () -> Void
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title2)
+                .foregroundColor(theme.danger)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.subheadline)
+                .foregroundColor(theme.text)
+                .multilineTextAlignment(.center)
+            Button("Повторить", action: retry)
+                .buttonStyle(OutlinedActionButtonStyle())
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct RemoteMessageEmptyView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let name: String
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.title2)
+                .foregroundColor(theme.accent)
+                .accessibilityHidden(true)
+            Text("Начните разговор с \(name)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(theme.text)
+            Text("Новое сообщение будет отправлено в AraChat.")
+                .font(.footnote)
+                .foregroundColor(theme.textMuted)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct RemoteMessageInlineError: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let message: String
+    let retry: () -> Void
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundColor(theme.danger)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.footnote)
+                .foregroundColor(theme.text)
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("Повторить", action: retry)
+                .font(.footnote.weight(.semibold))
+                .foregroundColor(theme.accent)
+                .frame(minHeight: 36)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .liquidGlass(cornerRadius: 14, elevated: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct RemoteSendErrorBanner: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let message: String
+    let dismiss: () -> Void
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundColor(theme.danger)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.footnote)
+                .foregroundColor(theme.text)
+            Spacer(minLength: 8)
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityLabel("Закрыть сообщение об ошибке")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(theme.surfaceRaised)
+        .overlay(alignment: .top) {
+            Divider().background(theme.divider)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct RemoteChatLoadingRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+                .tint(theme.accent)
+            Text("Загружаем чаты…")
+                .font(.subheadline)
+                .foregroundColor(theme.textMuted)
+        }
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Загружаем чаты")
+    }
+}
+
+private struct RemoteChatErrorRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let message: String
+    let retry: () -> Void
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title3)
+                .foregroundColor(theme.danger)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(.subheadline)
+                .foregroundColor(theme.text)
+                .multilineTextAlignment(.center)
+            Button("Повторить", action: retry)
+                .buttonStyle(OutlinedActionButtonStyle())
+                .frame(minHeight: 44)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct RemoteChatEmptyRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let isSearching: Bool
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: isSearching ? "magnifyingglass" : "bubble.left.and.bubble.right")
+                .font(.title3)
+                .foregroundColor(theme.textMuted)
+                .accessibilityHidden(true)
+            Text(isSearching ? "Ничего не найдено" : "Чатов пока нет")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(theme.text)
+            Text(isSearching ? "Попробуйте другое имя или фразу" : "Новые диалоги появятся здесь после синхронизации.")
+                .font(.footnote)
+                .foregroundColor(theme.textMuted)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct LegalDocumentsNoticeRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        Label {
+            Text("Примите актуальные документы, чтобы синхронизировать чаты с аккаунтом.")
+                .font(.subheadline)
+                .foregroundColor(theme.textMuted)
+        } icon: {
+            Image(systemName: "doc.text.fill")
+                .foregroundColor(theme.accent)
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension String {
+    var trimmedRemoteName: String? {
+        let value = trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
     }
 }
 
 struct ProfileView: View {
-    @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject private var sessionManager: SessionManager
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        List {
+            switch sessionManager.state {
+            case .restoring:
+                Section {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("Восстанавливаем сессию")
+                            .foregroundColor(theme.textMuted)
+                    }
+                    .frame(minHeight: 44)
+                }
+
+            case .anonymous:
+                Section {
+                    NavigationLink(destination: LoginView()) {
+                        Label("Войти в AraChat", systemImage: "person.crop.circle.badge.plus")
+                            .foregroundColor(theme.accent)
+                            .frame(minHeight: 44)
+                    }
+                }
+
+            case let .authenticated(session):
+                Section {
+                    NavigationLink(destination: AccountProfileView()) {
+                        HStack(spacing: 14) {
+                            AvatarView(
+                                symbol: session.user.isOfficial ? "checkmark.seal.fill" : "person.fill",
+                                name: session.user.displayName,
+                                size: 60
+                            )
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(session.user.displayName)
+                                    .font(.headline)
+                                    .foregroundColor(theme.text)
+                                Text(session.user.username.map { "@\($0)" } ?? session.user.nexusID)
+                                    .font(.subheadline)
+                                    .foregroundColor(theme.textMuted)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section("Аккаунт") {
+                    Button(role: .destructive) {
+                        Task { await sessionManager.signOut() }
+                    } label: {
+                        HStack {
+                            if sessionManager.isSigningOut {
+                                ProgressView()
+                                    .tint(theme.danger)
+                            }
+                            Label("Выйти", systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .disabled(sessionManager.isSigningOut)
+                }
+            }
+        }
+        .listStyle(InsetGroupedListStyle())
+        .navigationTitle("Профиль")
+        .task(id: sessionManager.currentSession?.user.id) {
+            await sessionManager.refreshCurrentUser()
+        }
+    }
+}
+
+private struct AccountProfileView: View {
+    @EnvironmentObject private var sessionManager: SessionManager
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        Group {
+            if let user = sessionManager.currentSession?.user {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        AvatarView(
+                            symbol: user.isOfficial ? "checkmark.seal.fill" : "person.fill",
+                            name: user.displayName,
+                            size: 100
+                        )
+
+                        VStack(spacing: 5) {
+                            HStack(spacing: 6) {
+                                Text(user.displayName)
+                                    .font(.title2.weight(.bold))
+                                    .foregroundColor(theme.text)
+                                if user.isOfficial {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .foregroundColor(theme.accent)
+                                        .accessibilityLabel("Официальный аккаунт")
+                                }
+                            }
+                            if let username = user.username {
+                                Text("@\(username)")
+                                    .foregroundColor(theme.textMuted)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+
+                        AraCard {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label("AraChat ID", systemImage: "number")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(theme.text)
+                                Text(user.formattedNexusID)
+                                    .font(.body.monospacedDigit())
+                                    .foregroundColor(theme.textMuted)
+                            }
+                        }
+
+                        if let email = user.profile?.email, !email.isEmpty {
+                            AraCard {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("E-mail")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(theme.text)
+                                    Text(email)
+                                        .font(.body)
+                                        .foregroundColor(theme.textMuted)
+                                }
+                            }
+                        }
+
+                        AraCard {
+                            Label(
+                                user.legalDocumentsCurrent ? "Актуальные документы приняты" : "Нужно принять актуальные документы",
+                                systemImage: user.legalDocumentsCurrent ? "checkmark.shield.fill" : "doc.text.fill"
+                            )
+                            .foregroundColor(user.legalDocumentsCurrent ? theme.success : theme.warning)
+                        }
+                    }
+                    .padding(20)
+                }
+                .background(theme.canvas.ignoresSafeArea())
+            } else {
+                EmptyStateView(
+                    title: "Профиль недоступен",
+                    message: "Войдите в аккаунт и попробуйте снова.",
+                    symbol: "person.crop.circle.badge.exclamationmark"
+                )
+            }
+        }
+        .navigationTitle("Профиль")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    Task { await sessionManager.refreshCurrentUser() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Обновить профиль")
+            }
+        }
+    }
+}
+
+private extension AuthUser {
+    var formattedNexusID: String {
+        let identifier = nexusID.filter { $0.isNumber }
+        guard !identifier.isEmpty else { return nexusID }
+
+        return stride(from: 0, to: identifier.count, by: 4)
+            .map { offset in
+                let start = identifier.index(identifier.startIndex, offsetBy: offset)
+                let end = identifier.index(
+                    identifier.startIndex,
+                    offsetBy: min(offset + 4, identifier.count)
+                )
+                return String(identifier[start..<end])
+            }
+            .joined(separator: " ")
+    }
+}
+
+private struct LoginView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject private var sessionManager: SessionManager
+    @State private var identifier = ""
+    @State private var password = ""
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+    private var canSubmit: Bool {
+        !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Войдите в свой аккаунт")
+                        .font(.title2.weight(.bold))
+                        .foregroundColor(theme.text)
+                    Text("Используйте e-mail или AraChat ID и пароль.")
+                        .foregroundColor(theme.textMuted)
+                }
+
+                AraCard {
+                    VStack(spacing: 0) {
+                        TextField("E-mail или AraChat ID", text: $identifier)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.emailAddress)
+                            .textContentType(.username)
+                            .padding(.vertical, 12)
+
+                        Divider()
+
+                        SecureField("Пароль", text: $password)
+                            .textContentType(.password)
+                            .padding(.vertical, 12)
+                    }
+                }
+
+                if let errorMessage = sessionManager.errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundColor(theme.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Button {
+                    Task {
+                        await sessionManager.signIn(identifier: identifier, password: password)
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        if sessionManager.isAuthenticating {
+                            ProgressView()
+                                .tint(theme.onAccent)
+                        }
+                        Text(sessionManager.isAuthenticating ? "Входим…" : "Войти")
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                }
+                .buttonStyle(FilledActionButtonStyle())
+                .disabled(!canSubmit || sessionManager.isAuthenticating)
+                .opacity(canSubmit || sessionManager.isAuthenticating ? 1 : 0.55)
+
+                Text("Токены доступа хранятся только в защищённом хранилище iOS.")
+                    .font(.footnote)
+                    .foregroundColor(theme.textFaint)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(20)
+        }
+        .background(theme.canvas.ignoresSafeArea())
+        .navigationTitle("Вход")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: identifier) { _ in
+            sessionManager.clearError()
+        }
+        .onChange(of: password) { _ in
+            sessionManager.clearError()
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
 
     var body: some View {
         List {
             Section {
-                NavigationLink(destination: MyProfileView()) {
-                    HStack(spacing: 14) {
-                        AvatarView(symbol: "bird.fill", name: "Артём", size: 58)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Артём")
-                                .font(.headline)
-                            Text("@artem")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-
-            Section("Настройки") {
                 NavigationLink(destination: AppearanceSettingsView()) {
-                    Label("Внешний вид и чаты", systemImage: "paintpalette.fill")
+                    SettingsNavigationRow(title: "Оформление", symbol: "paintpalette.fill", tint: theme.accent)
                 }
-                NavigationLink(destination: NotificationsSettingsView()) {
-                    Label("Уведомления и звуки", systemImage: "bell.badge.fill")
-                }
-                NavigationLink(destination: PrivacySettingsView()) {
-                    Label("Конфиденциальность и безопасность", systemImage: "lock.shield.fill")
-                }
-                NavigationLink(destination: DevicesView()) {
-                    Label("Устройства", systemImage: "laptopcomputer.and.iphone")
-                }
-                NavigationLink(destination: DataStorageView()) {
-                    Label("Данные и хранилище", systemImage: "externaldrive.fill")
-                }
-            }
-
-            Section("Поддержка") {
-                NavigationLink(destination: SupportView()) {
-                    Label("Помощь", systemImage: "questionmark.circle.fill")
-                }
-            }
-
-            Section {
-                Button(role: .destructive) { } label: {
-                    Label("Удалить аккаунт", systemImage: "trash.fill")
-                }
-                .disabled(true)
-            } footer: {
-                Text("Необратимое удаление станет доступно только после серверной повторной аутентификации и проверки полной очистки данных.")
             }
         }
         .listStyle(InsetGroupedListStyle())
-        .navigationTitle("Вы")
+        .navigationTitle("Настройки")
     }
 }
 
-private struct MyProfileView: View {
+private struct SettingsNavigationRow: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                AvatarView(symbol: "bird.fill", name: "Артём", size: 96)
-                    .accessibilityHidden(true)
-                Text("Артём").font(.title2.bold())
-                Text("@artem").foregroundColor(.secondary)
-                AraCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("AraChat ID", systemImage: "number")
-                            .font(.subheadline.weight(.semibold))
-                        Text("1234 5678 9012 3456")
-                            .font(.body.monospacedDigit())
-                    }
-                }
-                AraCard {
-                    Text("Люблю делать простые вещи понятными.")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding(20)
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundColor(tint)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle("Профиль")
-        .navigationBarTitleDisplayMode(.inline)
+        .frame(minHeight: 44)
     }
 }
 
 private struct AppearanceSettingsView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
 
     var body: some View {
         Form {
             Section {
-                ForEach(AppPalette.allCases) { palette in
+                ForEach(AppAppearance.allCases) { appearance in
                     Button {
-                        store.selectPalette(palette)
+                        store.selectAppearance(appearance)
                     } label: {
-                        HStack {
-                            Circle()
-                                .fill(palette.accent)
-                                .frame(width: 26, height: 26)
-                                .accessibilityHidden(true)
-                            Text(palette.title)
-                            Spacer()
-                            if palette == store.palette {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.bold))
-                                    .foregroundColor(store.palette.accent)
-                                    .accessibilityLabel("Выбрано")
-                            }
-                        }
-                        .frame(minHeight: 44)
+                        AppearanceChoiceRow(
+                            appearance: appearance,
+                            isSelected: appearance == store.appearance,
+                            tint: theme.accent
+                        )
                     }
-                    .foregroundColor(.primary)
-                    .accessibilityAddTraits(palette == store.palette ? .isSelected : [])
+                    .foregroundColor(theme.text)
+                    .accessibilityAddTraits(appearance == store.appearance ? .isSelected : [])
                 }
             } header: {
-                Text("Палитра")
+                Text("Тема")
             } footer: {
-                Text("На iOS 15–25 палитра Liquid Glass использует системный Material только в навигации и контролах. Контент остаётся непрозрачным.")
-            }
-
-            Section("Чаты") {
-                LabeledContentRow(title: "Размер текста", value: "Системный")
-                LabeledContentRow(title: "Отправлять по Enter", value: "Включено")
+                Text("Выбор сохраняется на этом устройстве.")
             }
         }
-        .navigationTitle("Внешний вид и чаты")
+        .navigationTitle("Оформление")
     }
 }
 
-private struct NotificationsSettingsView: View {
-    var body: some View {
-        Form {
-            Section("Предпросмотр") {
-                LabeledContentRow(title: "На экране блокировки", value: "Без текста")
-                LabeledContentRow(title: "Личные чаты", value: "По умолчанию")
-            }
-            Section {
-                LabeledContentRow(title: "Варианты", value: "1 ч · 8 ч · 2 дня · навсегда")
-            } header: {
-                Text("Без звука")
-            } footer: {
-                Text("Системный запрос уведомлений появится только после объяснения и явного действия «Включить».")
-            }
-        }
-        .navigationTitle("Уведомления и звуки")
-    }
-}
-
-private struct PrivacySettingsView: View {
-    var body: some View {
-        Form {
-            Section {
-                LabeledContentRow(title: "Номер телефона", value: "Никто")
-                LabeledContentRow(title: "В сети", value: "Мои контакты")
-                LabeledContentRow(title: "Последняя активность", value: "Мои контакты")
-                LabeledContentRow(title: "Отчёты о прочтении", value: "Включены")
-            } header: {
-                Text("Видимость")
-            } footer: {
-                Text("Эти параметры появятся как интерактивные только после серверной модели аудиторий, исключений и взаимных read receipts.")
-            }
-
-            Section("Безопасность") {
-                LabeledContentRow(title: "Заблокированные пользователи", value: "0")
-            }
-        }
-        .navigationTitle("Конфиденциальность")
-    }
-}
-
-private struct DevicesView: View {
-    var body: some View {
-        List {
-            Section("Текущее устройство") {
-                DeviceRow(name: "Этот iPhone", detail: "iOS · сейчас", symbol: "iphone")
-            }
-            Section {
-                DeviceRow(name: "MacBook Air", detail: "macOS · вчера в 21:43", symbol: "laptopcomputer")
-            } header: {
-                Text("Другие устройства")
-            } footer: {
-                Text("Завершение сессии и выход со всех других устройств будут подключены после расширения server contract: понятные метаданные устройства, последняя активность и свежая повторная аутентификация.")
-            }
-        }
-        .listStyle(InsetGroupedListStyle())
-        .navigationTitle("Устройства")
-    }
-}
-
-private struct DataStorageView: View {
-    @State private var saveToPhotos = false
-
-    var body: some View {
-        Form {
-            Section("Автозагрузка") {
-                LabeledContentRow(title: "Wi‑Fi", value: "Фото и голосовые")
-                LabeledContentRow(title: "Сотовая сеть", value: "Небольшие фото")
-                LabeledContentRow(title: "Видео и файлы", value: "Вручную")
-            }
-            Section {
-                Toggle("Сохранять в «Фото»", isOn: $saveToPhotos)
-            } header: {
-                Text("Медиа")
-            } footer: {
-                Text("По умолчанию медиа не сохраняются в системную медиатеку. Ручное сохранение доступно всегда.")
-            }
-            Section("Хранилище") {
-                LabeledContentRow(title: "Кэш", value: "248 МБ")
-                Button("Очистить кэш", role: .destructive) { }
-            }
-        }
-        .navigationTitle("Данные и хранилище")
-    }
-}
-
-private struct SupportView: View {
-    var body: some View {
-        List {
-            Section {
-                NavigationLink(destination: SupportTicketView()) {
-                    Label("Новое обращение", systemImage: "square.and.pencil")
-                }
-                LabeledContentRow(title: "Мои обращения", value: "0")
-            } footer: {
-                Text("Не отправляйте пароль, PIN-код или код из письма. Заявка на статус автора канала создаётся здесь же с кратким описанием канала.")
-            }
-        }
-        .listStyle(InsetGroupedListStyle())
-        .navigationTitle("Помощь")
-    }
-}
-
-private struct SupportTicketView: View {
-    @State private var text = ""
-    @State private var submitted = false
-
-    var body: some View {
-        Form {
-            Section("Тема") {
-                Picker("Категория", selection: .constant("Другое")) {
-                    Text("Другое").tag("Другое")
-                }
-                .disabled(true)
-                TextField("Коротко опишите вопрос", text: .constant(""))
-                    .disabled(true)
-            }
-            Section("Сообщение") {
-                TextEditor(text: $text)
-                    .frame(minHeight: 160)
-                    .accessibilityLabel("Текст обращения")
-            }
-            Section {
-                Button("Отправить") {
-                    submitted = true
-                }
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } footer: {
-                Text("Данные формы пока не отправляются: подключение к support API будет следующим шагом.")
-            }
-        }
-        .navigationTitle("Новое обращение")
-        .alert("Интерфейс готов", isPresented: $submitted) {
-            Button("Понятно", role: .cancel) { }
-        } message: {
-            Text("Отправка станет доступна после подключения контракта поддержки.")
-        }
-    }
-}
-
-private struct DeviceRow: View {
-    let name: String
-    let detail: String
-    let symbol: String
+private struct AppearanceChoiceRow: View {
+    let appearance: AppAppearance
+    let isSelected: Bool
+    let tint: Color
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.title3)
-                .frame(width: 32, height: 32)
-                .foregroundColor(.accentColor)
+            Image(systemName: appearance.symbol)
+                .foregroundColor(tint)
+                .frame(width: 28)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.headline)
-                Text(detail).font(.subheadline).foregroundColor(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct LabeledContentRow: View {
-    let title: String
-    let value: String
-
-    var body: some View {
-        HStack {
-            Text(title)
+            Text(appearance.title)
             Spacer()
-            Text(value)
-                .multilineTextAlignment(.trailing)
-                .foregroundColor(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct ConversationView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var draft = ""
-    let conversationID: UUID
-
-    var body: some View {
-        Group {
-            if let conversation = store.conversation(id: conversationID) {
-                VStack(spacing: 0) {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(spacing: 10) {
-                                Text("Сегодня")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundColor(.secondary)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(Capsule().fill(Color(.tertiarySystemFill)))
-                                    .padding(.vertical, 8)
-
-                                ForEach(conversation.messages) { message in
-                                    MessageBubble(message: message)
-                                        .id(message.id)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 16)
-                        }
-                        .background(Color(.systemGroupedBackground))
-                        .onChange(of: conversation.messages.count) { _ in
-                            guard let lastID = conversation.messages.last?.id else { return }
-                            withAnimation(.easeOut(duration: 0.2)) {
-                                proxy.scrollTo(lastID, anchor: .bottom)
-                            }
-                        }
-                    }
-
-                    ComposerView(text: $draft) {
-                        store.send(draft, to: conversationID)
-                        draft = ""
-                    }
-                }
-                .navigationTitle(conversation.name)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItemGroup(placement: .navigationBarTrailing) {
-                        Button { } label: {
-                            Image(systemName: "phone.fill")
-                        }
-                        .disabled(true)
-                        .accessibilityLabel("Аудиозвонок пока недоступен")
-                        Button { } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                        .accessibilityLabel("Действия чата")
-                    }
-                }
-            } else {
-                ContentUnavailableView(title: "Чат недоступен", symbol: "bubble.left.and.exclamationmark")
-            }
-        }
-    }
-}
-
-private struct MessageBubble: View {
-    let message: ChatMessage
-
-    var body: some View {
-        HStack {
-            if message.direction == .outgoing { Spacer(minLength: 48) }
-            VStack(alignment: message.direction == .outgoing ? .trailing : .leading, spacing: 4) {
-                Text(message.text)
-                    .font(.body)
-                    .multilineTextAlignment(.leading)
-                HStack(spacing: 4) {
-                    if message.isEdited {
-                        Text("изменено")
-                    }
-                    Text(message.timestamp)
-                    if message.direction == .outgoing {
-                        Image(systemName: message.delivery.symbol)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .font(.caption2)
-                .foregroundColor(message.direction == .outgoing ? Color.white.opacity(0.78) : .secondary)
-            }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 10)
-            .foregroundColor(message.direction == .outgoing ? .white : .primary)
-            .background(message.direction == .outgoing ? Color.accentColor : Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(message.direction == .outgoing ? "Вы" : "Собеседник"). \(message.text). \(message.timestamp)")
-            if message.direction == .incoming { Spacer(minLength: 48) }
-        }
-    }
-}
-
-private struct ComposerView: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Binding var text: String
-    let send: () -> Void
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            Button { } label: {
-                Image(systemName: "paperclip")
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Прикрепить файл")
-
-            TextField("Сообщение", text: $text)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .background(Color(.secondarySystemBackground))
-                .clipShape(Capsule())
-                .accessibilityLabel("Сообщение")
-
-            Button(action: send) {
-                Image(systemName: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "mic.fill" : "arrow.up")
+            if isSelected {
+                Image(systemName: "checkmark")
                     .font(.body.weight(.bold))
-                    .foregroundColor(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color.accentColor))
-            }
-            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .opacity(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.72 : 1)
-            .accessibilityLabel(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Голосовое сообщение" : "Отправить сообщение")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(NavigationSurface(reduceTransparency: reduceTransparency))
-    }
-}
-
-private struct ChannelCatalogView: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        List(store.channels) { channel in
-            NavigationLink(destination: ChannelDetailView(channel: channel)) {
-                ChannelRow(channel: channel)
+                    .foregroundColor(tint)
+                    .accessibilityLabel("Выбрано")
             }
         }
-        .navigationTitle("Каналы")
-    }
-}
-
-private struct ChannelDetailView: View {
-    @EnvironmentObject private var store: AppStore
-    let channel: Channel
-    @State private var showsComments = false
-    @State private var isSubscribed = true
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                channelHeader
-
-                ForEach(channel.posts) { post in
-                    ChannelPostCard(post: post) {
-                        showsComments = true
-                    }
-                }
-            }
-            .padding(.vertical, 16)
-        }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle(channel.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showsComments) {
-            CommentsView(channel: channel)
-        }
-    }
-
-    private var channelHeader: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                AvatarView(symbol: channel.symbol, name: channel.title, size: 62)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack {
-                        Text(channel.title).font(.title3.bold())
-                        if channel.isOfficial {
-                            Image(systemName: "checkmark.seal.fill")
-                                .foregroundColor(.blue)
-                                .accessibilityLabel("Официальный канал")
-                        }
-                    }
-                    Text("@\(channel.slug) · \(channel.subscriberCount) подписчиков")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-            }
-
-            Text(channel.description)
-                .font(.body)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if let author = channel.author {
-                Label("Автор: \(author)", systemImage: "person.fill")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-            }
-
-            if isSubscribed {
-                Button {
-                    isSubscribed.toggle()
-                } label: {
-                    Text("Вы подписаны")
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .buttonStyle(OutlinedActionButtonStyle(tint: store.palette.accent))
-                .accessibilityLabel("Отписаться от канала")
-            } else {
-                Button {
-                    isSubscribed.toggle()
-                } label: {
-                    Text("Подписаться")
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .buttonStyle(FilledActionButtonStyle(tint: store.palette.accent))
-                .accessibilityLabel("Подписаться на канал")
-            }
-        }
-        .padding(20)
-        .araCard()
-        .padding(.horizontal, 16)
-    }
-}
-
-private struct ChannelPostCard: View {
-    let post: ChannelPost
-    let openComments: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(post.text)
-                .font(.body)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack {
-                Text(post.timestamp)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                if post.isEdited {
-                    Text("изменено")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                Spacer()
-                Button(action: openComments) {
-                    Label("\(post.commentCount)", systemImage: "bubble.right")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: 36)
-                }
-                .accessibilityLabel("Открыть комментарии. \(post.commentCount)")
-            }
-        }
-        .padding(18)
-        .araCard()
-        .padding(.horizontal, 16)
-    }
-}
-
-private struct CommentsView: View {
-    let channel: Channel
-    @State private var comment = ""
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
-                List(channel.comments) { comment in
-                    HStack(alignment: .top, spacing: 10) {
-                        AvatarView(symbol: comment.symbol, name: comment.author, size: 36)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(comment.author).font(.subheadline.bold())
-                                Spacer()
-                                Text(comment.timestamp).font(.caption).foregroundColor(.secondary)
-                            }
-                            Text(comment.text).font(.body)
-                            Label("\(comment.reactionCount)", systemImage: "heart")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
-                }
-                ComposerView(text: $comment) {
-                    comment = ""
-                }
-            }
-            .navigationTitle("Комментарии")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Готово") { dismiss() }
-                }
-            }
-        }
-    }
-}
-
-private struct ChannelHighlightCard: View {
-    let channel: Channel
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            AvatarView(symbol: channel.symbol, name: channel.title, size: 56)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(channel.title).font(.headline)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(.secondary.opacity(0.55))
-                        .accessibilityHidden(true)
-                }
-                Text(channel.description)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-                Text("\(channel.subscriberCount) подписчиков")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-        }
-        .padding(16)
-        .araCard()
-        .accessibilityElement(children: .combine)
+        .frame(minHeight: 44)
     }
 }

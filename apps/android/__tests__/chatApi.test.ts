@@ -22,6 +22,7 @@ import {
   transferGroupOwnership,
   togglePinMessage,
   toggleMessageReaction,
+  uploadAvatar,
   uploadChatAttachment,
   uploadGroupAvatar,
   updateGroup,
@@ -244,6 +245,30 @@ test('uploads a group avatar through the dedicated avatar endpoint', async () =>
     uploadGroupAvatar({
       uri: 'file:///cache/group.png',
       name: 'group.png',
+      mimeType: 'image/png',
+    }),
+  ).resolves.toEqual(upload);
+
+  expect(requestMultipart).toHaveBeenCalledWith('/api/uploads/avatar', {
+    method: 'POST',
+    formData: expect.any(FormData),
+  });
+});
+
+test('uploads a profile avatar through the dedicated avatar endpoint', async () => {
+  const upload = {
+    media_url: '/api/media/avatars/0af0a8bd-9381-4778-95a8-82bf59b1ef2f',
+    media_name: 'profile.png',
+    media_mime_type: 'image/png',
+    media_size_bytes: 4096,
+    suggested_message_type: 'photo',
+  };
+  requestMultipart.mockResolvedValue(upload);
+
+  await expect(
+    uploadAvatar({
+      uri: 'file:///cache/profile.png',
+      name: 'profile.png',
       mimeType: 'image/png',
     }),
   ).resolves.toEqual(upload);

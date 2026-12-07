@@ -13,7 +13,7 @@ from app.core.legal import PRIVACY_POLICY_VERSION, TERMS_VERSION
 from app.domain.nexus_id import generate_nexus_id
 from app.domain.security_hashing import hash_secret, verify_secret
 from app.domain.tokens import AccessTokenClaims, create_access_token
-from app.domain.validators import is_valid_password, is_valid_pin, is_valid_username
+from app.domain.validators import is_valid_display_name, is_valid_password, is_valid_pin, is_valid_username, normalize_display_name
 from app.models.audit import AuditLog
 from app.models.chats import MobilePushToken, PushSubscription
 from app.models.security import PasswordCredential, TrustedDevicePin
@@ -101,7 +101,7 @@ async def complete_registration(session: AsyncSession, request: RegisterComplete
 
     profile = UserProfile(
         user_id=user.id,
-        display_name=request.display_name or request.username,
+        display_name=normalize_display_name(request.display_name),
         username=request.username,
         avatar_type=request.avatar_type,
         avatar_ref=request.avatar_ref,
@@ -530,6 +530,8 @@ async def _generate_unique_nexus_id(session: AsyncSession) -> str:
 def _validate_registration_request(request: RegisterCompleteRequest) -> None:
     if not request.accepted_terms or not request.accepted_privacy_policy:
         raise AuthError('Для регистрации нужно принять Политику конфиденциальности и Пользовательское соглашение')
+    if not is_valid_display_name(request.display_name):
+        raise AuthError('Имя должно содержать от 2 до 30 букв; разрешены одиночные пробелы, дефисы и апострофы')
     if not is_valid_username(request.username):
         raise AuthError('Username должен содержать только латинские буквы и цифры, от 3 до 32 символов')
     if not is_valid_password(request.password):

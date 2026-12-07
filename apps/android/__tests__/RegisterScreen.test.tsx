@@ -81,6 +81,10 @@ function textInput(component: ReturnType<typeof create>, accessibilityLabel: str
   return component.root.findByProps({ accessibilityLabel });
 }
 
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
 test('shows a dedicated legal step before the registration request', async () => {
   mockStartEmailVerification.mockResolvedValue({ verification_id: 'verification-1' });
   mockConfirmEmailVerification.mockResolvedValue({ email: 'name@example.com' });
@@ -143,6 +147,48 @@ test('shows a dedicated legal step before the registration request', async () =>
     username: 'arachat',
   });
   expect(mockSaveSession).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
+test('keeps registration on the profile step when the display name is invalid', async () => {
+  mockStartEmailVerification.mockResolvedValue({ verification_id: 'verification-1' });
+  mockConfirmEmailVerification.mockResolvedValue({ email: 'name@example.com' });
+
+  let component!: ReturnType<typeof create>;
+  await act(async () => {
+    component = create(<RegisterScreen country="RU" onBack={jest.fn()} />);
+  });
+
+  await act(async () => {
+    textInput(component, 'email').props.onChangeText('name@example.com');
+  });
+  await act(async () => {
+    await component.root
+      .findAllByProps({ accessibilityRole: 'button' })[0]
+      .props.onPress();
+  });
+  await act(async () => {
+    textInput(component, 'verificationCode').props.onChangeText('123456');
+  });
+  await act(async () => {
+    await primaryButton(component, 'confirmEmail').props.onPress();
+  });
+  await act(async () => {
+    textInput(component, 'displayName').props.onChangeText('Ara2');
+    textInput(component, 'username').props.onChangeText('arachat');
+    textInput(component, 'password').props.onChangeText('password123');
+    textInput(component, 'repeatPassword').props.onChangeText('password123');
+    primaryButton(component, 'continue').props.onPress();
+  });
+
+  expect(component.root.findByType('AuthLayout' as never).props.title).toBe('registrationProfileTitle');
+  expect(component.root.findByProps({ accessibilityRole: 'alert' }).children).toEqual([
+    'validationDisplayName',
+  ]);
+  expect(mockCompleteRegistration).not.toHaveBeenCalled();
 
   await act(async () => {
     component.unmount();

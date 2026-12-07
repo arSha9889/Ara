@@ -10,7 +10,7 @@ interface ChatAvatarProps {
   avatarType?: string | null;
   isOnline?: boolean;
   label: string;
-  size: 'small' | 'regular';
+  size: 'small' | 'regular' | 'large';
 }
 
 export function ChatAvatar({
@@ -31,15 +31,27 @@ export function ChatAvatar({
 
   const initials = label.trim().slice(0, 1).toUpperCase() || 'A';
   const hasImage = Boolean(imageUrl && !imageUnavailable);
+  const sizeStyle =
+    size === 'large' ? styles.large : size === 'regular' ? styles.regular : styles.small;
+  const emojiStyle =
+    size === 'large'
+      ? styles.largeEmoji
+      : size === 'regular'
+        ? styles.regularEmoji
+        : styles.smallEmoji;
+  const labelStyle =
+    size === 'large'
+      ? styles.largeLabel
+      : size === 'regular'
+        ? styles.regularLabel
+        : styles.smallLabel;
 
   return (
-    <View accessibilityElementsHidden style={[styles.avatar, size === 'regular' ? styles.regular : styles.small]}>
+    <View accessibilityElementsHidden style={[styles.avatar, sizeStyle]}>
       {hasImage && imageUrl ? (
         <Image onError={() => setImageUnavailable(true)} source={{ uri: imageUrl }} style={styles.image} />
       ) : (
-        <Text style={emoji ? (size === 'regular' ? styles.regularEmoji : styles.smallEmoji) : size === 'regular' ? styles.regularLabel : styles.smallLabel}>
-          {emoji ?? initials}
-        </Text>
+        <Text style={emoji ? emojiStyle : labelStyle}>{emoji ?? initials}</Text>
       )}
       {isOnline ? <View style={styles.onlineDot} /> : null}
     </View>
@@ -61,6 +73,11 @@ function createStyles(colors: AppColors) {
     height: 48,
     width: 48,
   },
+  large: {
+    borderRadius: 38,
+    height: 76,
+    width: 76,
+  },
   small: {
     borderRadius: 16,
     height: 32,
@@ -74,12 +91,20 @@ function createStyles(colors: AppColors) {
   regularEmoji: {
     fontSize: 24,
   },
+  largeEmoji: {
+    fontSize: 34,
+  },
   smallEmoji: {
     fontSize: 18,
   },
   regularLabel: {
     color: colors.text,
     fontSize: 18,
+    fontWeight: '700',
+  },
+  largeLabel: {
+    color: colors.text,
+    fontSize: 29,
     fontWeight: '700',
   },
   smallLabel: {

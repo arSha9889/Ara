@@ -15,6 +15,8 @@ const registrationDetailKeys: Record<string, TranslationKey> = {
   'E-mail confirmation code is not available': 'registrationEmailCodeUnavailable',
   'Invalid e-mail confirmation code': 'registrationEmailCodeInvalid',
   'Too many e-mail verification requests. Try again later': 'errorRateLimit',
+  'Имя должно содержать от 2 до 30 букв; разрешены одиночные пробелы, дефисы и апострофы':
+    'validationDisplayName',
   'Username должен содержать только латинские буквы и цифры, от 3 до 32 символов': 'validationUsername',
   'Пароль должен содержать только латинские буквы и цифры, от 5 до 30 символов': 'validationPassword',
   'Этот username уже занят': 'registrationUsernameTaken',

@@ -1,6 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { useSession } from '../../auth/session/useSession';
@@ -9,7 +10,7 @@ import { spacing, type AppColors } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
 import { AppScreen } from '../../../ui/AppScreen';
 import { Icon } from '../../../ui/Icon';
-import { avatarEmoji } from '../avatar';
+import { avatarEmoji, uploadedAvatarUrl } from '../avatar';
 
 function firstLetter(value: string): string {
   return value.trim().charAt(0).toUpperCase() || 'A';
@@ -23,7 +24,13 @@ export function ProfileScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const user = session?.user;
   const name = user?.displayName || user?.username || t('profileFallback');
-  const avatar = avatarEmoji(user?.avatarRef);
+  const imageUrl = uploadedAvatarUrl(user?.avatarType, user?.avatarRef);
+  const [imageUnavailable, setImageUnavailable] = useState(false);
+  const avatar = user?.avatarType === 'built_in' ? avatarEmoji(user.avatarRef) : null;
+
+  useEffect(() => {
+    setImageUnavailable(false);
+  }, [imageUrl]);
 
   return (
     <AppScreen>
@@ -32,7 +39,15 @@ export function ProfileScreen() {
 
       <View style={[sharedStyles.elevatedCard, styles.profileCard]}>
         <View accessibilityLabel={`${t('profile')} ${name}`} style={styles.avatar}>
-          <Text style={avatar ? styles.avatarEmoji : styles.avatarLetter}>{avatar ?? firstLetter(name)}</Text>
+          {imageUrl && !imageUnavailable ? (
+            <Image
+              onError={() => setImageUnavailable(true)}
+              source={{ uri: imageUrl }}
+              style={styles.avatarImage}
+            />
+          ) : (
+            <Text style={avatar ? styles.avatarEmoji : styles.avatarLetter}>{avatar ?? firstLetter(name)}</Text>
+          )}
         </View>
         <Text style={styles.name}>{name}</Text>
         {user?.username ? <Text style={styles.username}>@{user.username}</Text> : null}
@@ -80,6 +95,11 @@ function createStyles(colors: AppColors) {
     height: 88,
     justifyContent: 'center',
     width: 88,
+  },
+  avatarImage: {
+    borderRadius: 44,
+    height: '100%',
+    width: '100%',
   },
   avatarLetter: {
     color: colors.text,
