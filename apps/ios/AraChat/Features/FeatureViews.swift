@@ -140,9 +140,61 @@ private struct SessionRestoringView: View {
 private struct AuthenticationGate: View {
     var body: some View {
         NavigationView {
-            LoginView()
+            AuthenticationWelcomeView()
         }
         .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
+private struct AuthenticationWelcomeView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Spacer()
+
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .font(.system(size: 44, weight: .semibold))
+                .foregroundColor(theme.accent)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Добро пожаловать в AraChat")
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundColor(theme.text)
+                Text("Создайте аккаунт, чтобы начать общаться, или войдите в существующий.")
+                    .font(.body)
+                    .foregroundColor(theme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                NavigationLink(destination: RegistrationView()) {
+                    Text("Создать аккаунт")
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                }
+                .buttonStyle(FilledActionButtonStyle())
+
+                NavigationLink(destination: LoginView()) {
+                    Text("Войти")
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                }
+                .buttonStyle(OutlinedActionButtonStyle())
+            }
+
+            Text("Для регистрации понадобится доступ к указанному e-mail.")
+                .font(.footnote)
+                .foregroundColor(theme.textFaint)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(20)
+        .background(theme.canvas.ignoresSafeArea())
+        .navigationBarHidden(true)
     }
 }
 
@@ -1162,6 +1214,12 @@ private struct LoginView: View {
                 .disabled(!canSubmit || sessionManager.isAuthenticating)
                 .opacity(canSubmit || sessionManager.isAuthenticating ? 1 : 0.55)
 
+                NavigationLink(destination: RegistrationView()) {
+                    Text("Создать аккаунт")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(OutlinedActionButtonStyle())
+
                 Text("Токены доступа хранятся только в защищённом хранилище iOS.")
                     .font(.footnote)
                     .foregroundColor(theme.textFaint)
@@ -1179,6 +1237,422 @@ private struct LoginView: View {
         .onChange(of: password) { _ in
             sessionManager.clearError()
         }
+    }
+}
+
+private enum RegistrationStep {
+    case email
+    case verification
+    case profile
+}
+
+private enum RegistrationCountry: String, CaseIterable, Identifiable {
+    case russia = "RU"
+    case kazakhstan = "KZ"
+    case kyrgyzstan = "KG"
+    case ukraine = "UA"
+    case belarus = "BY"
+    case uzbekistan = "UZ"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .russia: return "Россия"
+        case .kazakhstan: return "Казахстан"
+        case .kyrgyzstan: return "Кыргызстан"
+        case .ukraine: return "Украина"
+        case .belarus: return "Беларусь"
+        case .uzbekistan: return "Узбекистан"
+        }
+    }
+}
+
+private struct RegistrationView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject private var sessionManager: SessionManager
+    @State private var step: RegistrationStep = .email
+    @State private var email = ""
+    @State private var emailVerificationID: UUID?
+    @State private var verificationCode = ""
+    @State private var displayName = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var passwordConfirmation = ""
+    @State private var pin = ""
+    @State private var country: RegistrationCountry = .russia
+    @State private var acceptedTerms = false
+    @State private var acceptedPrivacyPolicy = false
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+    private var trimmedEmail: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canRequestVerification: Bool { trimmedEmail.contains("@") && trimmedEmail.contains(".") }
+    private var canConfirmVerification: Bool {
+        verificationCode.count == 6 && verificationCode.allSatisfy(\.isNumber)
+    }
+    private var canCompleteRegistration: Bool {
+        isValidDisplayName &&
+            isValidUsername &&
+            isValidPassword &&
+            password == passwordConfirmation &&
+            (pin.isEmpty || (pin.count >= 4 && pin.count <= 8 && pin.allSatisfy(\.isNumber))) &&
+            acceptedTerms &&
+            acceptedPrivacyPolicy
+    }
+    private var isValidDisplayName: Bool {
+        let value = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (2...30).contains(value.count) else { return false }
+
+        var expectsLetter = true
+        for character in value {
+            if character == " " || character == "-" || character == "'" || character == "’" {
+                guard !expectsLetter else { return false }
+                expectsLetter = true
+            } else if character.isLetter {
+                expectsLetter = false
+            } else {
+                return false
+            }
+        }
+        return !expectsLetter
+    }
+    private var isValidUsername: Bool {
+        (3...32).contains(username.count) && username.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+    private var isValidPassword: Bool {
+        (5...30).contains(password.count) && password.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                progress
+                registrationContent
+
+                if let errorMessage = sessionManager.registrationErrorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundColor(theme.danger)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(20)
+        }
+        .background(theme.canvas.ignoresSafeArea())
+        .navigationTitle("Регистрация")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: email) { _ in
+            sessionManager.clearRegistrationError()
+        }
+        .onChange(of: verificationCode) { value in
+            verificationCode = String(value.filter(\.isNumber).prefix(6))
+            sessionManager.clearRegistrationError()
+        }
+        .onChange(of: displayName) { _ in
+            sessionManager.clearRegistrationError()
+        }
+        .onChange(of: username) { value in
+            username = String(value.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(32))
+            sessionManager.clearRegistrationError()
+        }
+        .onChange(of: password) { _ in
+            sessionManager.clearRegistrationError()
+        }
+        .onChange(of: passwordConfirmation) { _ in
+            sessionManager.clearRegistrationError()
+        }
+        .onChange(of: pin) { value in
+            pin = String(value.filter(\.isNumber).prefix(8))
+            sessionManager.clearRegistrationError()
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.title2.weight(.bold))
+                .foregroundColor(theme.text)
+            Text(subtitle)
+                .foregroundColor(theme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var title: String {
+        switch step {
+        case .email: return "Создайте аккаунт"
+        case .verification: return "Подтвердите e-mail"
+        case .profile: return "Данные аккаунта"
+        }
+    }
+
+    private var subtitle: String {
+        switch step {
+        case .email:
+            return "Мы отправим шестизначный код на вашу почту."
+        case .verification:
+            return "Введите код из письма, отправленного на \(trimmedEmail)."
+        case .profile:
+            return "Эти данные будут использоваться для вашего профиля AraChat."
+        }
+    }
+
+    private var progress: some View {
+        HStack(spacing: 8) {
+            RegistrationProgressItem(title: "E-mail", isActive: step == .email, isComplete: step != .email)
+            RegistrationProgressItem(title: "Код", isActive: step == .verification, isComplete: step == .profile)
+            RegistrationProgressItem(title: "Профиль", isActive: step == .profile, isComplete: false)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Этап регистрации: \(title)")
+    }
+
+    @ViewBuilder
+    private var registrationContent: some View {
+        switch step {
+        case .email:
+            emailStep
+        case .verification:
+            verificationStep
+        case .profile:
+            profileStep
+        }
+    }
+
+    private var emailStep: some View {
+        VStack(spacing: 16) {
+            AraCard {
+                TextField("E-mail", text: $email)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.emailAddress)
+                    .textContentType(.emailAddress)
+                    .padding(.vertical, 8)
+                    .accessibilityLabel("E-mail")
+            }
+
+            Button {
+                Task {
+                    guard let verification = await sessionManager.startRegistrationEmailVerification(email: trimmedEmail) else {
+                        return
+                    }
+                    emailVerificationID = verification.verificationID
+                    verificationCode = ""
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        step = .verification
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    if sessionManager.isRegistering {
+                        ProgressView().tint(theme.onAccent)
+                    }
+                    Text(sessionManager.isRegistering ? "Отправляем…" : "Получить код")
+                }
+                .frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .buttonStyle(FilledActionButtonStyle())
+            .disabled(!canRequestVerification || sessionManager.isRegistering)
+            .opacity(canRequestVerification || sessionManager.isRegistering ? 1 : 0.55)
+
+            Text("Используйте личный e-mail, к которому у вас есть доступ.")
+                .font(.footnote)
+                .foregroundColor(theme.textFaint)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var verificationStep: some View {
+        VStack(spacing: 16) {
+            AraCard {
+                TextField("Шестизначный код", text: $verificationCode)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .font(.title3.monospacedDigit())
+                    .padding(.vertical, 8)
+                    .accessibilityLabel("Шестизначный код из e-mail")
+            }
+
+            Button {
+                guard let emailVerificationID else { return }
+                Task {
+                    let isConfirmed = await sessionManager.confirmRegistrationEmailVerification(
+                        verificationID: emailVerificationID,
+                        code: verificationCode
+                    )
+                    if isConfirmed {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            step = .profile
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    if sessionManager.isRegistering {
+                        ProgressView().tint(theme.onAccent)
+                    }
+                    Text(sessionManager.isRegistering ? "Проверяем…" : "Подтвердить e-mail")
+                }
+                .frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .buttonStyle(FilledActionButtonStyle())
+            .disabled(!canConfirmVerification || sessionManager.isRegistering || emailVerificationID == nil)
+            .opacity(canConfirmVerification || sessionManager.isRegistering ? 1 : 0.55)
+
+            Button("Отправить код ещё раз") {
+                Task {
+                    guard let verification = await sessionManager.startRegistrationEmailVerification(email: trimmedEmail) else {
+                        return
+                    }
+                    emailVerificationID = verification.verificationID
+                    verificationCode = ""
+                }
+            }
+            .buttonStyle(OutlinedActionButtonStyle())
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .disabled(sessionManager.isRegistering)
+        }
+    }
+
+    private var profileStep: some View {
+        VStack(spacing: 16) {
+            AraCard {
+                VStack(spacing: 0) {
+                    TextField("Отображаемое имя", text: $displayName)
+                        .textContentType(.name)
+                        .padding(.vertical, 12)
+                        .accessibilityLabel("Отображаемое имя")
+
+                    Divider()
+
+                    TextField("Username", text: $username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.username)
+                        .padding(.vertical, 12)
+                        .accessibilityLabel("Username")
+
+                    Text("От 3 до 32 латинских букв или цифр.")
+                        .font(.footnote)
+                        .foregroundColor(theme.textFaint)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 8)
+                }
+            }
+
+            AraCard {
+                VStack(spacing: 0) {
+                    SecureField("Пароль", text: $password)
+                        .textContentType(.newPassword)
+                        .padding(.vertical, 12)
+                        .accessibilityLabel("Пароль")
+
+                    Divider()
+
+                    SecureField("Повторите пароль", text: $passwordConfirmation)
+                        .textContentType(.newPassword)
+                        .padding(.vertical, 12)
+                        .accessibilityLabel("Повторите пароль")
+
+                    Text("От 5 до 30 латинских букв или цифр.")
+                        .font(.footnote)
+                        .foregroundColor(theme.textFaint)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 8)
+
+                    Divider()
+
+                    SecureField("PIN-код для этого устройства (необязательно)", text: $pin)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .padding(.vertical, 12)
+                        .accessibilityLabel("PIN-код для этого устройства, необязательно")
+                }
+            }
+
+            AraCard {
+                Picker("Страна регистрации", selection: $country) {
+                    ForEach(RegistrationCountry.allCases) { country in
+                        Text(country.title).tag(country)
+                    }
+                }
+                .pickerStyle(MenuPickerStyle())
+                .foregroundColor(theme.text)
+                .accessibilityLabel("Страна регистрации")
+            }
+
+            AraCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Принимаю Пользовательское соглашение AraChat", isOn: $acceptedTerms)
+                        .tint(theme.accent)
+                    Toggle("Принимаю Политику конфиденциальности и обработку данных", isOn: $acceptedPrivacyPolicy)
+                        .tint(theme.accent)
+                }
+                .font(.subheadline)
+                .foregroundColor(theme.text)
+            }
+
+            if !passwordConfirmation.isEmpty && password != passwordConfirmation {
+                Label("Пароли не совпадают.", systemImage: "exclamationmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundColor(theme.danger)
+                    .accessibilityElement(children: .combine)
+            }
+
+            Button {
+                guard let emailVerificationID else { return }
+                Task {
+                    _ = await sessionManager.completeRegistration(
+                        emailVerificationID: emailVerificationID,
+                        displayName: displayName,
+                        username: username,
+                        password: password,
+                        pin: pin,
+                        registrationCountry: country.rawValue
+                    )
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    if sessionManager.isRegistering {
+                        ProgressView().tint(theme.onAccent)
+                    }
+                    Text(sessionManager.isRegistering ? "Создаём аккаунт…" : "Создать аккаунт")
+                }
+                .frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .buttonStyle(FilledActionButtonStyle())
+            .disabled(!canCompleteRegistration || sessionManager.isRegistering || emailVerificationID == nil)
+            .opacity(canCompleteRegistration || sessionManager.isRegistering ? 1 : 0.55)
+
+            Text("Сейчас доступны страны, которые поддерживает сервер AraChat. Расширение списка будет добавлено отдельным обновлением.")
+                .font(.footnote)
+                .foregroundColor(theme.textFaint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct RegistrationProgressItem: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let title: String
+    let isActive: Bool
+    let isComplete: Bool
+
+    private var theme: AppTheme { AppTheme(colorScheme: colorScheme) }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: isComplete ? "checkmark.circle.fill" : "circle.fill")
+                .font(.caption)
+                .foregroundColor(isActive || isComplete ? theme.accent : theme.textFaint)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.caption.weight(isActive ? .semibold : .regular))
+                .foregroundColor(isActive || isComplete ? theme.text : theme.textFaint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

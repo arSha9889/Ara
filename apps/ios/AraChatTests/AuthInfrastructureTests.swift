@@ -37,6 +37,106 @@ final class AuthInfrastructureTests: XCTestCase {
         XCTAssertEqual(session.user.nexusID, "1234567890123456")
     }
 
+    func testRegistrationEmailVerificationSendsExpectedJSONPayload() async throws {
+        let client = makeCapturingClient { request in
+            XCTAssertEqual(request.url?.path, "/api/auth/email-verification/start")
+            XCTAssertEqual(request.httpMethod, "POST")
+
+            let payload = try XCTUnwrap(request.httpBody)
+            let object = try JSONSerialization.jsonObject(with: payload)
+            let json = try XCTUnwrap(object as? [String: Any])
+            XCTAssertEqual(json["email"] as? String, "new@example.com")
+            XCTAssertEqual(json["device_id"] as? String, "ios-test-device")
+            XCTAssertEqual(json["language"] as? String, "ru")
+
+            return self.response(
+                statusCode: 200,
+                data: Data("{\"verification_id\":\"A0F8FAD5-B9CB-469F-A165-70867728950E\",\"expires_in_seconds\":900}".utf8),
+                request: request
+            )
+        }
+
+        let response = try await client.startRegistrationEmailVerification(
+            email: "new@example.com",
+            deviceID: "ios-test-device",
+            language: "ru"
+        )
+
+        XCTAssertEqual(response.verificationID.uuidString, "A0F8FAD5-B9CB-469F-A165-70867728950E")
+        XCTAssertEqual(response.expiresInSeconds, 900)
+    }
+
+    func testRegistrationEmailConfirmationSendsExpectedJSONPayload() async throws {
+        let verificationID = UUID(uuidString: "A0F8FAD5-B9CB-469F-A165-70867728950E")!
+        let client = makeCapturingClient { request in
+            XCTAssertEqual(request.url?.path, "/api/auth/email-verification/confirm")
+            XCTAssertEqual(request.httpMethod, "POST")
+
+            let payload = try XCTUnwrap(request.httpBody)
+            let object = try JSONSerialization.jsonObject(with: payload)
+            let json = try XCTUnwrap(object as? [String: Any])
+            XCTAssertEqual(json["verification_id"] as? String, verificationID.uuidString)
+            XCTAssertEqual(json["code"] as? String, "123456")
+
+            return self.response(statusCode: 200, data: Data("{\"email\":\"new@example.com\"}".utf8), request: request)
+        }
+
+        let response = try await client.confirmRegistrationEmailVerification(
+            verificationID: verificationID,
+            code: "123456"
+        )
+
+        XCTAssertEqual(response.email, "new@example.com")
+    }
+
+    func testCompleteRegistrationStoresAuthenticatedSession() async throws {
+        let verificationID = UUID(uuidString: "A0F8FAD5-B9CB-469F-A165-70867728950E")!
+        let store = InMemorySessionStore()
+        let client = makeCapturingClient { request in
+            XCTAssertEqual(request.url?.path, "/api/auth/register/complete")
+            XCTAssertEqual(request.httpMethod, "POST")
+
+            let payload = try XCTUnwrap(request.httpBody)
+            let object = try JSONSerialization.jsonObject(with: payload)
+            let json = try XCTUnwrap(object as? [String: Any])
+            XCTAssertEqual(json["email_verification_id"] as? String, verificationID.uuidString)
+            XCTAssertEqual(json["display_name"] as? String, "Новый пользователь")
+            XCTAssertEqual(json["username"] as? String, "newuser")
+            XCTAssertEqual(json["password"] as? String, "Secret1")
+            XCTAssertEqual(json["pin"] as? String, "1234")
+            XCTAssertEqual(json["device_id"] as? String, "ios-test-device")
+            XCTAssertEqual(json["language"] as? String, "ru")
+            XCTAssertEqual(json["registration_country"] as? String, "KZ")
+            XCTAssertEqual(json["design_theme"] as? String, "halo")
+            XCTAssertEqual(json["avatar_type"] as? String, "built_in")
+            XCTAssertEqual(json["avatar_ref"] as? String, "animal-01")
+            XCTAssertEqual(json["accepted_terms"] as? Bool, true)
+            XCTAssertEqual(json["accepted_privacy_policy"] as? Bool, true)
+
+            return self.response(
+                statusCode: 200,
+                data: self.tokenPairJSON(access: "registration-access", refresh: "registration-refresh"),
+                request: request
+            )
+        }
+        let manager = SessionManager(client: client, store: store)
+
+        let didRegister = await manager.completeRegistration(
+            emailVerificationID: verificationID,
+            displayName: "Новый пользователь",
+            username: "NewUser",
+            password: "Secret1",
+            pin: "1234",
+            registrationCountry: "KZ"
+        )
+
+        XCTAssertTrue(didRegister)
+        XCTAssertEqual(manager.currentSession?.accessToken, "registration-access")
+        XCTAssertEqual(manager.currentSession?.refreshToken, "registration-refresh")
+        XCTAssertEqual(store.session, manager.currentSession)
+        XCTAssertNil(manager.registrationErrorMessage)
+    }
+
     func testCurrentUserSendsBearerToken() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/auth/me")

@@ -11,8 +11,10 @@ enum SessionState: Equatable {
 final class SessionManager: ObservableObject {
     @Published private(set) var state: SessionState = .restoring
     @Published private(set) var isAuthenticating = false
+    @Published private(set) var isRegistering = false
     @Published private(set) var isSigningOut = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var registrationErrorMessage: String?
     @Published private(set) var chats: [RemoteChat] = []
     @Published private(set) var isLoadingChats = false
     @Published private(set) var chatsErrorMessage: String?
@@ -108,6 +110,127 @@ final class SessionManager: ObservableObject {
             state = .authenticated(session)
         } catch {
             errorMessage = userMessage(for: error)
+        }
+    }
+
+    func startRegistrationEmailVerification(
+        email: String,
+        language: String = "ru"
+    ) async -> EmailVerificationStartResponse? {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isRegistering else { return nil }
+        guard !trimmedEmail.isEmpty else {
+            registrationErrorMessage = "Введите e-mail для получения кода."
+            return nil
+        }
+
+        isRegistering = true
+        registrationErrorMessage = nil
+        defer { isRegistering = false }
+
+        do {
+            let deviceID = try store.deviceID()
+            return try await client.startRegistrationEmailVerification(
+                email: trimmedEmail,
+                deviceID: deviceID,
+                language: language
+            )
+        } catch {
+            registrationErrorMessage = userMessage(for: error)
+            return nil
+        }
+    }
+
+    func confirmRegistrationEmailVerification(verificationID: UUID, code: String) async -> Bool {
+        let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isRegistering else { return false }
+        guard trimmedCode.count == 6, trimmedCode.allSatisfy(\.isNumber) else {
+            registrationErrorMessage = "Введите шестизначный код из письма."
+            return false
+        }
+
+        isRegistering = true
+        registrationErrorMessage = nil
+        defer { isRegistering = false }
+
+        do {
+            _ = try await client.confirmRegistrationEmailVerification(
+                verificationID: verificationID,
+                code: trimmedCode
+            )
+            return true
+        } catch {
+            registrationErrorMessage = userMessage(for: error)
+            return false
+        }
+    }
+
+    func completeRegistration(
+        emailVerificationID: UUID,
+        displayName: String,
+        username: String,
+        password: String,
+        pin: String?,
+        registrationCountry: String,
+        language: String = "ru"
+    ) async -> Bool {
+        guard !isRegistering else { return false }
+
+        let normalizedDisplayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedPIN = pin?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+
+        guard isValidRegistrationDisplayName(normalizedDisplayName) else {
+            registrationErrorMessage = "Имя должно содержать от 2 до 30 букв; допустимы одиночные пробелы, дефисы и апострофы."
+            return false
+        }
+        guard isValidRegistrationUsername(normalizedUsername) else {
+            registrationErrorMessage = "Username должен состоять из 3–32 латинских букв или цифр."
+            return false
+        }
+        guard isValidRegistrationPassword(password) else {
+            registrationErrorMessage = "Пароль должен содержать 5–30 латинских букв или цифр."
+            return false
+        }
+        guard normalizedPIN == nil || isValidRegistrationPIN(normalizedPIN!) else {
+            registrationErrorMessage = "PIN должен содержать от 4 до 8 цифр."
+            return false
+        }
+        guard ["RU", "KZ", "KG", "UA", "BY", "UZ"].contains(registrationCountry) else {
+            registrationErrorMessage = "Выберите поддерживаемую страну регистрации."
+            return false
+        }
+
+        isRegistering = true
+        registrationErrorMessage = nil
+        defer { isRegistering = false }
+
+        do {
+            let deviceID = try store.deviceID()
+            let session = try await client.completeRegistration(
+                RegistrationCompletionRequest(
+                    emailVerificationID: emailVerificationID,
+                    username: normalizedUsername,
+                    password: password,
+                    pin: normalizedPIN,
+                    deviceID: deviceID,
+                    language: language,
+                    registrationCountry: registrationCountry,
+                    designTheme: "halo",
+                    displayName: normalizedDisplayName,
+                    avatarType: "built_in",
+                    avatarReference: "animal-01",
+                    acceptedTerms: true,
+                    acceptedPrivacyPolicy: true
+                )
+            )
+            try store.saveSession(session)
+            resetChats()
+            state = .authenticated(session)
+            return true
+        } catch {
+            registrationErrorMessage = userMessage(for: error)
+            return false
         }
     }
 
@@ -336,6 +459,10 @@ final class SessionManager: ObservableObject {
         errorMessage = nil
     }
 
+    func clearRegistrationError() {
+        registrationErrorMessage = nil
+    }
+
     private func authorizedRequest<Response>(
         for session: AuthSession,
         operation: (String) async throws -> Response
@@ -514,5 +641,40 @@ final class SessionManager: ObservableObject {
         }
 
         return "Не удалось выполнить запрос. Попробуйте ещё раз."
+    }
+
+    private func isValidRegistrationDisplayName(_ value: String) -> Bool {
+        guard (2...30).contains(value.count) else { return false }
+
+        var expectsLetter = true
+        for character in value {
+            if character == " " || character == "-" || character == "'" || character == "’" {
+                guard !expectsLetter else { return false }
+                expectsLetter = true
+            } else if character.isLetter {
+                expectsLetter = false
+            } else {
+                return false
+            }
+        }
+        return !expectsLetter
+    }
+
+    private func isValidRegistrationUsername(_ value: String) -> Bool {
+        (3...32).contains(value.count) && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
+    private func isValidRegistrationPassword(_ value: String) -> Bool {
+        (5...30).contains(value.count) && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
+    private func isValidRegistrationPIN(_ value: String) -> Bool {
+        (4...8).contains(value.count) && value.allSatisfy(\.isNumber)
+    }
+}
+
+private extension String {
+    var nonEmpty: String? {
+        isEmpty ? nil : self
     }
 }

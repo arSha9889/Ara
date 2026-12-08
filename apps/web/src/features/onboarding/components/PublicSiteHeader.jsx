@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useI18n } from '../../../app/providers/I18nProvider.jsx';
@@ -9,6 +9,10 @@ import { Icon } from '../../../shared/ui/Icon.jsx';
 export function PublicSiteHeader({ activePage = 'home', minimal = false, publicOnly = true, showLanguage = true }) {
   const { t } = useI18n();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuToggleRef = useRef(null);
+  const mobileNavigationRef = useRef(null);
+  const wasMenuOpenRef = useRef(false);
+  const shouldRestoreMenuFocusRef = useRef(false);
 
   const navigation = [
     { to: '/#story', label: t('comet.navigationStory'), isActive: activePage === 'home' },
@@ -19,7 +23,8 @@ export function PublicSiteHeader({ activePage = 'home', minimal = false, publicO
     { to: '/#channels', label: t('comet.navigationChannels'), isActive: false },
   ];
 
-  function closeMenu() {
+  function closeMenu({ restoreFocus = true } = {}) {
+    shouldRestoreMenuFocusRef.current = restoreFocus;
     setIsMenuOpen(false);
   }
 
@@ -28,9 +33,10 @@ export function PublicSiteHeader({ activePage = 'home', minimal = false, publicO
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    mobileNavigationRef.current?.querySelector('a')?.focus();
 
     function handleKeyDown(event) {
-      if (event.key === 'Escape') setIsMenuOpen(false);
+      if (event.key === 'Escape') closeMenu();
     }
 
     document.addEventListener('keydown', handleKeyDown);
@@ -40,10 +46,15 @@ export function PublicSiteHeader({ activePage = 'home', minimal = false, publicO
     };
   }, [isMenuOpen]);
 
+  useEffect(() => {
+    if (!isMenuOpen && wasMenuOpenRef.current && shouldRestoreMenuFocusRef.current) menuToggleRef.current?.focus();
+    wasMenuOpenRef.current = isMenuOpen;
+  }, [isMenuOpen]);
+
   return (
     <>
       <header className={`ara-site-header ${minimal ? 'is-minimal' : ''}`}>
-        <Link to="/" className="ara-brand" onClick={closeMenu}>
+        <Link to="/" className="ara-brand" onClick={() => closeMenu({ restoreFocus: false })}>
           <img src="/icons/arachat-parrot-icon-192.png" alt="" aria-hidden="true" />
           <span>AraChat</span>
         </Link>
@@ -63,16 +74,17 @@ export function PublicSiteHeader({ activePage = 'home', minimal = false, publicO
             aria-expanded={isMenuOpen}
             aria-controls="ara-mobile-navigation"
             aria-label={t('common.navigation')}
-            onClick={() => setIsMenuOpen((current) => !current)}
+            ref={menuToggleRef}
+            onClick={() => (isMenuOpen ? closeMenu() : setIsMenuOpen(true))}
           >
             <Icon name={isMenuOpen ? 'x' : 'menu'} size={21} />
           </button> : null}
         </div>
 
         {!minimal ? <>
-          {isMenuOpen ? <button className="ara-mobile-menu-backdrop" type="button" aria-label={t('common.close')} onClick={closeMenu} /> : null}
-          <nav className={`ara-mobile-navigation ${isMenuOpen ? 'is-open' : ''}`} id="ara-mobile-navigation" aria-label={t('common.navigation')} aria-hidden={!isMenuOpen}>
-          {navigation.map((item) => <Link to={item.to} onClick={closeMenu} key={item.to}>{item.label}</Link>)}
+          {isMenuOpen ? <button className="ara-mobile-menu-backdrop" type="button" aria-label={t('common.close')} onClick={() => closeMenu()} /> : null}
+          <nav className={`ara-mobile-navigation ${isMenuOpen ? 'is-open' : ''}`} id="ara-mobile-navigation" aria-label={t('common.navigation')} aria-hidden={!isMenuOpen} ref={mobileNavigationRef}>
+          {navigation.map((item) => <Link to={item.to} onClick={() => closeMenu({ restoreFocus: false })} key={item.to}>{item.label}</Link>)}
           </nav>
         </> : null}
       </header>

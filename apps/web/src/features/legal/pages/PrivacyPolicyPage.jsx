@@ -9,14 +9,15 @@ const operatorEmail = 'artenaantonov@yandex.ru';
 
 export function PrivacyPolicyPage() {
   return (
-    <main className="public-page ara-page ara-legal-page">
+    <main className="public-page ara-page ara-legal-page" aria-labelledby="privacy-title">
       <div className="public-shell">
+        <a className="ara-skip-link" href="#privacy-content">К содержанию</a>
         <PublicSiteHeader minimal />
         <section className="auth-page legal-page">
-          <article className="panel readable legal-document">
+          <article className="panel readable legal-document" id="privacy-content" tabIndex="-1">
 
         <p className="eyebrow">Правовые документы</p>
-        <h1>Политика конфиденциальности и обработки персональных данных AraChat</h1>
+        <h1 id="privacy-title">Политика конфиденциальности и обработки персональных данных AraChat</h1>
         <p className="muted">Редакция от {updatedAt}, версия 2026-10-14. Документ применяется к пользователям AraChat; при использовании сервиса из Российской Федерации и Республики Казахстан учитываются применимые требования этих стран.</p>
 
         <section>

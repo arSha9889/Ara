@@ -9,14 +9,15 @@ const operatorEmail = 'artenaantonov@yandex.ru';
 
 export function TermsPage() {
   return (
-    <main className="public-page ara-page ara-legal-page">
+    <main className="public-page ara-page ara-legal-page" aria-labelledby="terms-title">
       <div className="public-shell">
+        <a className="ara-skip-link" href="#terms-content">К содержанию</a>
         <PublicSiteHeader minimal />
         <section className="auth-page legal-page">
-          <article className="panel readable legal-document">
+          <article className="panel readable legal-document" id="terms-content" tabIndex="-1">
 
         <p className="eyebrow">Правовые документы</p>
-        <h1>Пользовательское соглашение AraChat</h1>
+        <h1 id="terms-title">Пользовательское соглашение AraChat</h1>
         <p className="muted">Редакция от {updatedAt}, версия 2026-10-14. Соглашение регулирует использование AraChat; для пользователей из Российской Федерации и Республики Казахстан действуют также обязательные нормы применимого законодательства.</p>
 
         <section>

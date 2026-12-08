@@ -188,6 +188,74 @@ struct LogoutRequest: Encodable {
     }
 }
 
+struct EmailVerificationStartRequest: Encodable {
+    let email: String
+    let deviceID: String
+    let language: String
+
+    enum CodingKeys: String, CodingKey {
+        case email
+        case deviceID = "device_id"
+        case language
+    }
+}
+
+struct EmailVerificationStartResponse: Decodable, Equatable {
+    let verificationID: UUID
+    let expiresInSeconds: Int
+
+    enum CodingKeys: String, CodingKey {
+        case verificationID = "verification_id"
+        case expiresInSeconds = "expires_in_seconds"
+    }
+}
+
+struct EmailVerificationConfirmRequest: Encodable {
+    let verificationID: UUID
+    let code: String
+
+    enum CodingKeys: String, CodingKey {
+        case verificationID = "verification_id"
+        case code
+    }
+}
+
+struct EmailVerificationConfirmResponse: Decodable, Equatable {
+    let email: String
+}
+
+struct RegistrationCompletionRequest: Encodable {
+    let emailVerificationID: UUID
+    let username: String
+    let password: String
+    let pin: String?
+    let deviceID: String
+    let language: String
+    let registrationCountry: String
+    let designTheme: String
+    let displayName: String
+    let avatarType: String
+    let avatarReference: String
+    let acceptedTerms: Bool
+    let acceptedPrivacyPolicy: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case emailVerificationID = "email_verification_id"
+        case username
+        case password
+        case pin
+        case deviceID = "device_id"
+        case language
+        case registrationCountry = "registration_country"
+        case designTheme = "design_theme"
+        case displayName = "display_name"
+        case avatarType = "avatar_type"
+        case avatarReference = "avatar_ref"
+        case acceptedTerms = "accepted_terms"
+        case acceptedPrivacyPolicy = "accepted_privacy_policy"
+    }
+}
+
 struct TokenPairResponse: Decodable {
     let accessToken: String
     let refreshToken: String

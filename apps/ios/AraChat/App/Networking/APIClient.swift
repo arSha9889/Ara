@@ -570,6 +570,38 @@ struct APIClient {
         )
     }
 
+    func startRegistrationEmailVerification(
+        email: String,
+        deviceID: String,
+        language: String
+    ) async throws -> EmailVerificationStartResponse {
+        try await request(
+            path: "/api/auth/email-verification/start",
+            method: "POST",
+            body: EmailVerificationStartRequest(email: email, deviceID: deviceID, language: language)
+        )
+    }
+
+    func confirmRegistrationEmailVerification(
+        verificationID: UUID,
+        code: String
+    ) async throws -> EmailVerificationConfirmResponse {
+        try await request(
+            path: "/api/auth/email-verification/confirm",
+            method: "POST",
+            body: EmailVerificationConfirmRequest(verificationID: verificationID, code: code)
+        )
+    }
+
+    func completeRegistration(_ registration: RegistrationCompletionRequest) async throws -> AuthSession {
+        let response: TokenPairResponse = try await request(
+            path: "/api/auth/register/complete",
+            method: "POST",
+            body: registration
+        )
+        return AuthSession(tokenPair: response)
+    }
+
     func currentUser(accessToken: String) async throws -> AuthUser {
         try await request(
             path: "/api/auth/me",

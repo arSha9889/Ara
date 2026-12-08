@@ -17,7 +17,7 @@ export function AraFooter() {
     <footer className="ara-footer">
       <div className="ara-footer-brand">
         <Link to="/" className="ara-brand">
-          <img src="/icons/arachat-parrot-icon-192.png" alt="" aria-hidden="true" />
+          <img src="/icons/arachat-parrot-icon-192.png" alt="" aria-hidden="true" width="34" height="34" />
           <span>AraChat</span>
         </Link>
         <p>{t('comet.finalText')}</p>

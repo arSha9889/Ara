@@ -139,7 +139,7 @@ export function LandingPage() {
 
         <section className="ara-hero" id="main-content" tabIndex="-1">
           <div className="ara-hero-copy">
-            <p className="ara-overline">AraShift Atmosphere</p>
+            <p className="ara-overline">{t('comet.heroKicker')}</p>
             <h1 id="landing-title">{t('comet.heroTitle')}</h1>
             <p>{t('comet.heroText')}</p>
             <div className="ara-actions">
@@ -231,7 +231,6 @@ export function LandingPage() {
               </article>
             ) : (
               <article className="ara-news-card is-empty">
-                <span className="ara-news-card-signal" aria-hidden="true" />
                 <p>{t('comet.newsEmptyKicker')}</p>
                 <h3>{t('comet.pulseEmptyTitle')}</h3>
                 <p>{t('comet.pulseEmptyText')}</p>
@@ -302,14 +301,14 @@ export function LandingPage() {
           </div>
           <div className="ara-channels-list">
             {OFFICIAL_CHANNELS.map((channel) => {
-              const content = <><span className="ara-channel-icon">{channel.asset ? <img src={channel.asset} alt="" /> : <Icon name={channel.icon} size={22} />}</span><span><strong>{channel.title}</strong><small>{channel.href ? t('comet.channelOpen') : t('comet.channelSoon')}</small></span>{channel.href ? <Icon name="arrowRight" size={17} /> : null}</>;
+              const content = <><span className="ara-channel-icon">{channel.asset ? <img src={channel.asset} alt="" width="22" height="22" /> : <Icon name={channel.icon} size={22} />}</span><span><strong>{channel.title}</strong><small>{channel.href ? t('comet.channelOpen') : t('comet.channelSoon')}</small></span>{channel.href ? <Icon name="arrowRight" size={17} /> : null}</>;
               return channel.href ? <a className="ara-channel" href={channel.href} target="_blank" rel="noreferrer" key={channel.key}>{content}</a> : <div className="ara-channel is-unavailable" key={channel.key}>{content}</div>;
             })}
           </div>
         </section>
 
         <section className="ara-final" aria-labelledby="final-title">
-          <span className="ara-final-mark" aria-hidden="true"><img src="/icons/arachat-parrot-icon-192.png" alt="" /></span>
+          <span className="ara-final-mark" aria-hidden="true"><img src="/icons/arachat-parrot-icon-192.png" alt="" width="36" height="36" /></span>
           <h2 id="final-title">{language === 'ru' ? 'Твои люди. Твоё пространство.' : t('comet.finalTitle')}</h2>
           <p>{language === 'ru' ? 'Оставайся на связи с AraChat.' : t('comet.finalText')}</p>
           <div className="ara-actions"><Link to="/download" className="ara-button ara-button-primary">{t('onboarding.downloadNavigation')}<Icon name="arrowRight" size={17} /></Link></div>

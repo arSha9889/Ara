@@ -8,6 +8,7 @@ export function AraProductPreview({ compact = false }) {
           alt="Интерфейс AraChat на компьютере: список личных чатов и рабочая область для общения."
           width="1538"
           height="814"
+          fetchPriority="high"
         />
       </div>
       <figcaption>Интерфейс AraChat для личного общения</figcaption>

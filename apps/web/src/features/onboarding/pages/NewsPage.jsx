@@ -72,7 +72,7 @@ export function NewsPage() {
             ))}
           </section>
         ) : (
-          <section className="ara-news-empty" aria-labelledby="news-empty-title" aria-live={status === 'error' ? 'assertive' : undefined}>
+          <section className="ara-news-empty" aria-labelledby="news-empty-title" aria-live={status === 'error' ? 'polite' : undefined}>
             <span className="ara-news-empty-icon" aria-hidden="true"><Icon name={status === 'error' ? 'refresh' : 'sparkles'} size={25} /></span>
             <div>
               <p className="ara-overline">{t('comet.newsEmptyKicker')}</p>

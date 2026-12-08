@@ -4,12 +4,6 @@ import { useTheme } from '../../app/providers/ThemeProvider.jsx';
 import { useI18n } from '../../app/providers/I18nProvider.jsx';
 import { themes } from '../config/themes.js';
 
-const themeIcons = {
-  halo: '✦',
-  comet: '☄',
-  liquid_glass: '◇',
-};
-
 const themeCodes = {
   halo: 'HL',
   comet: 'CM',
@@ -82,11 +76,11 @@ export function ThemeSwitcher({ onChange }) {
                 <span />
                 <span />
                 <span />
-              </span>
-              <span>
-                <strong>{item.name}</strong>
-                <small>{themeIcons[item.id]} {themeCodes[item.id]}</small>
-              </span>
+                </span>
+                <span>
+                  <strong>{item.name}</strong>
+                  <small>{themeCodes[item.id]}</small>
+                </span>
             </button>
           ))}
         </div>
