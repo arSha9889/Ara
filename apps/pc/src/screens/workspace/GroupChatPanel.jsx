@@ -19,6 +19,7 @@ import { GroupDetailsPanel } from './GroupDetailsPanel.jsx';
 import { MessageContent, displayMessageType } from './MessageContent.jsx';
 import { MessageContextMenu, messageMenuPositionFromEvent } from './MessageContextMenu.jsx';
 import { scrollHistoryToEnd } from './scrollHistoryToEnd.js';
+import { StickerPicker } from './StickerPicker.jsx';
 
 function initials(value) {
   return (value || '?').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
@@ -99,6 +100,7 @@ export function GroupChatPanel({
   const [messageActionMenu, setMessageActionMenu] = useState(null);
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const [isStickerPickerOpen, setIsStickerPickerOpen] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [composerError, setComposerError] = useState('');
   const [highlightedMessageId, setHighlightedMessageId] = useState(null);
@@ -282,6 +284,28 @@ export function GroupChatPanel({
     }
   }
 
+  async function sendSticker(stickerId) {
+    if (isSending || isLoadingMessages || editingMessage || selectedFile) return false;
+    setComposerError('');
+    setIsSending(true);
+    try {
+      const message = await sendMessage(accessToken, chat.id, {
+        type: 'sticker',
+        text: stickerId,
+        reply_to_message_id: replyingTo?.id ?? null,
+      });
+      setMessages((current) => upsertMessage(current, message));
+      setReplyingTo(null);
+      void onMessageSent?.();
+      return true;
+    } catch (requestError) {
+      setComposerError(requestError.message);
+      return false;
+    } finally {
+      setIsSending(false);
+    }
+  }
+
   async function handleDelete(message) {
     setComposerError('');
     try {
@@ -321,6 +345,7 @@ export function GroupChatPanel({
     setDraft(message.payload || '');
     setSelectedFile(null);
     setReplyingTo(null);
+    setIsStickerPickerOpen(false);
   }
 
   function openMessageActionMenu(event, message, isMine) {
@@ -346,6 +371,7 @@ export function GroupChatPanel({
     setSelectedFile(file);
     setEditingMessage(null);
     setComposerError('');
+    setIsStickerPickerOpen(false);
   }
 
   function submitOnEnter(event) {
@@ -387,7 +413,7 @@ export function GroupChatPanel({
         const isMine = String(message.sender_id) === String(currentUserId);
         const authorName = message.author?.display_name || message.author?.username || t('workspace.unknownUser');
         const isFocused = String(message.id) === String(highlightedMessageId);
-        return <article aria-expanded={!isSystem && !message.deleted_at && messageActionMenu?.message.id === message.id} aria-haspopup={!isSystem && !message.deleted_at ? 'menu' : undefined} aria-label={!isSystem && !message.deleted_at ? t('workspace.chatPanel.messageActions') : undefined} className={`chat-message group-message ${isMine ? 'is-mine' : ''} ${isFocused ? 'is-notification-target' : ''} ${isSystem ? 'is-system' : ''}`} key={message.id} onContextMenu={!isSystem && !message.deleted_at ? (event) => openMessageActionMenu(event, message, isMine) : undefined} onKeyDown={!isSystem && !message.deleted_at ? (event) => handleMessageActionMenuKeyDown(event, message, isMine) : undefined} ref={(element) => {
+        return <article aria-expanded={!isSystem && !message.deleted_at && messageActionMenu?.message.id === message.id} aria-haspopup={!isSystem && !message.deleted_at ? 'menu' : undefined} aria-label={!isSystem && !message.deleted_at ? t('workspace.chatPanel.messageActions') : undefined} className={`chat-message group-message ${isMine ? 'is-mine' : ''} ${message.type === 'sticker' ? 'is-sticker' : ''} ${isFocused ? 'is-notification-target' : ''} ${isSystem ? 'is-system' : ''}`} key={message.id} onContextMenu={!isSystem && !message.deleted_at ? (event) => openMessageActionMenu(event, message, isMine) : undefined} onKeyDown={!isSystem && !message.deleted_at ? (event) => handleMessageActionMenuKeyDown(event, message, isMine) : undefined} ref={(element) => {
           const messageId = String(message.id);
           if (element) messageElementRefs.current.set(messageId, element);
           else messageElementRefs.current.delete(messageId);
@@ -409,10 +435,12 @@ export function GroupChatPanel({
       {replyingTo ? <div className="chat-composer-context"><Icon name="reply" size={15} /><span><strong>{t('workspace.chatPanel.replyingTo')}</strong><small>{messagePreview(replyingTo, t)}</small></span><AraButton aria-label={t('workspace.chatPanel.cancelReply')} onClick={() => setReplyingTo(null)} size="compact" type="button" variant="ghost"><Icon name="close" size={15} /></AraButton></div> : null}
       {editingMessage ? <div className="chat-composer-context"><Icon name="edit" size={15} /><span><strong>{t('workspace.chatPanel.editingMessage')}</strong><small>{t('workspace.chatPanel.editHint')}</small></span><AraButton aria-label={t('workspace.chatPanel.cancelEdit')} onClick={() => { setEditingMessage(null); setDraft(''); }} size="compact" type="button" variant="ghost"><Icon name="close" size={15} /></AraButton></div> : null}
       {selectedFile ? <div className="chat-draft-type"><span><Icon name={selectedFile.type.startsWith('image/') ? 'image' : selectedFile.type.startsWith('video/') ? 'video' : 'document'} size={16} /></span><div><strong>{t('workspace.chatPanel.attachmentReady')}</strong><small>{selectedFile.name}{formatFileSize(selectedFile.size) ? ` · ${formatFileSize(selectedFile.size)}` : ''}</small></div><AraButton aria-label={t('workspace.chatPanel.removeAttachment')} disabled={isSending} onClick={() => setSelectedFile(null)} size="compact" type="button" variant="ghost"><Icon name="close" size={15} /></AraButton></div> : null}
+      <StickerPicker id="group-sticker-picker" isOpen={isStickerPickerOpen} isSending={isSending} onClose={() => setIsStickerPickerOpen(false)} onSelect={sendSticker} t={t} />
       <form className="chat-composer" onSubmit={submitMessage}>
         <input accept={ACCEPTED_FILE_TYPES} className="sr-only" disabled={isLoadingMessages || isSending || Boolean(editingMessage)} onChange={handleFileSelected} ref={fileInputRef} type="file" />
         <AraButton aria-label={t('workspace.chatPanel.attachFile')} className="chat-composer-icon" disabled={isLoadingMessages || isSending || Boolean(editingMessage)} onClick={() => fileInputRef.current?.click()} size="icon" title={t('workspace.chatPanel.attachFile')} type="button" variant="ghost"><Icon name="attachment" size={18} /></AraButton>
-        <label className="sr-only" htmlFor="group-message-input">{t('workspace.chatPanel.composerLabel')}</label><textarea aria-describedby={composerError ? 'group-message-error' : undefined} aria-invalid={Boolean(composerError)} disabled={isLoadingMessages || isSending} id="group-message-input" maxLength="4000" onChange={(event) => { setDraft(event.target.value); setComposerError(''); }} onKeyDown={submitOnEnter} placeholder={editingMessage ? t('workspace.chatPanel.editPlaceholder') : t('workspace.groups.messagePlaceholder')} rows="1" value={draft} />
+        <AraButton aria-controls="group-sticker-picker" aria-expanded={isStickerPickerOpen} aria-label={t('workspace.chatPanel.openStickerPanel')} className={`chat-composer-icon ${isStickerPickerOpen ? 'is-active' : ''}`} disabled={isLoadingMessages || isSending || Boolean(editingMessage) || Boolean(selectedFile)} onClick={() => setIsStickerPickerOpen((current) => !current)} size="icon" title={t('workspace.chatPanel.openStickerPanel')} type="button" variant="ghost"><Icon name="sticker" size={18} /></AraButton>
+        <label className="sr-only" htmlFor="group-message-input">{t('workspace.chatPanel.composerLabel')}</label><textarea aria-describedby={composerError ? 'group-message-error' : undefined} aria-invalid={Boolean(composerError)} disabled={isLoadingMessages || isSending} id="group-message-input" maxLength="4000" onChange={(event) => { setDraft(event.target.value); setComposerError(''); setIsStickerPickerOpen(false); }} onKeyDown={submitOnEnter} placeholder={editingMessage ? t('workspace.chatPanel.editPlaceholder') : t('workspace.groups.messagePlaceholder')} rows="1" value={draft} />
         <AraButton aria-label={isSending ? t('workspace.chatPanel.sending') : editingMessage ? t('workspace.chatPanel.saveEdit') : t('workspace.chatPanel.send')} className="chat-send-button" disabled={(!draft.trim() && !selectedFile) || isLoadingMessages || isSending} size="icon" type="submit" variant="primary"><Icon name={editingMessage ? 'save' : 'send'} size={18} /></AraButton>
       </form>
       <p className="chat-composer-hint">{editingMessage ? t('workspace.chatPanel.editHint') : t('workspace.chatPanel.composerHint')}<br />{t('workspace.chatPanel.attachmentsHint')}</p>

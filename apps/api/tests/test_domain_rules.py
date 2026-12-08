@@ -50,14 +50,14 @@ def test_secret_hashing_roundtrip() -> None:
     assert not verify_secret('WrongPassword123', secret_hash)
 
 
-def test_sticker_message_accepts_only_known_stickers_without_media() -> None:
+@pytest.mark.parametrize('sticker_id', ['ara-rahmet', 'ara-on-air', 'ara-pure-vibe', 'ara-missed-train'])
+def test_sticker_message_accepts_only_known_stickers_without_media(sticker_id: str) -> None:
     assert STICKER_IDS == {
         'ara-alt', 'ara-solidity', 'ara-school-holiday', 'ara-aksakal-approves',
         'ara-sigma', 'ara-our-elephant', 'ara-civilization', 'ara-sakhavud',
         'ara-salam-relatives', 'ara-rahmet', 'ara-tea',
+        'ara-on-air', 'ara-pure-vibe', 'ara-missed-train',
     }
-    sticker_id = 'ara-rahmet'
-
     _validate_message_request(MessageCreateRequest(type='sticker', text=sticker_id))
 
     with pytest.raises(AuthError, match='Unsupported sticker'):

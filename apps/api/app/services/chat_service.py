@@ -34,6 +34,7 @@ STICKER_IDS = frozenset({
     'ara-alt', 'ara-solidity', 'ara-school-holiday', 'ara-aksakal-approves',
     'ara-sigma', 'ara-our-elephant', 'ara-civilization', 'ara-sakhavud',
     'ara-salam-relatives', 'ara-rahmet', 'ara-tea',
+    'ara-on-air', 'ara-pure-vibe', 'ara-missed-train',
 })
 CHAT_WALLPAPER_IDS = {'default', 'grid', 'waves', 'aurora', 'paper', 'night'}
 REACTION_EMOJIS = {

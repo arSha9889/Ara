@@ -2438,3 +2438,82 @@
   outline: none;
   outline-offset: 0;
 }
+
+/* Stickers stay visually distinct from media: they have no message-card chrome
+ * and the white JPEG canvas blends with the current chat surface. */
+.desktop-app .workspace-chat-panel .chat-composer-area { position: relative; }
+.desktop-app .workspace-chat-panel .chat-composer { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+
+.desktop-app .workspace-chat-panel .sticker-picker {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% - 8px);
+  left: clamp(20px, 3vw, 34px);
+  width: min(440px, calc(100% - clamp(40px, 6vw, 68px)));
+  max-height: min(440px, calc(100vh - 190px));
+  padding: 10px;
+  overflow: auto;
+  color: var(--ara-text);
+  border: 1px solid var(--ara-border-strong);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ara-surface-elevated) 96%, transparent);
+  box-shadow: 0 18px 42px color-mix(in srgb, var(--ara-shadow) 70%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.desktop-app .sticker-picker:focus-visible { outline: 2px solid var(--ara-focus); outline-offset: 3px; }
+.desktop-app .sticker-picker-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 9px 5px; }
+.desktop-app .sticker-picker-header > div { display: grid; gap: 2px; }
+.desktop-app .sticker-picker-header strong { font-size: 13px; line-height: 1.2; }
+.desktop-app .sticker-picker-header span { color: var(--ara-text-muted); font-size: 10px; }
+.desktop-app .sticker-picker-header .ara-button { display: grid; place-items: center; width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; color: var(--ara-text-muted); border-radius: 10px; }
+.desktop-app .sticker-picker-header .ara-button:is(:hover, :focus-visible):not(:disabled) { color: var(--ara-text); background: color-mix(in srgb, var(--ara-text) 8%, transparent); }
+
+.desktop-app .sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.desktop-app .sticker-picker-item {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1.12;
+  padding: 3px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+
+.desktop-app .sticker-picker-item:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ara-accent) 42%, var(--ara-border-subtle)); background: color-mix(in srgb, var(--ara-accent) 10%, transparent); }
+.desktop-app .sticker-picker-item:focus-visible { outline: 2px solid var(--ara-focus); outline-offset: 2px; }
+.desktop-app .sticker-picker-item:active:not(:disabled) { transform: scale(.97); }
+.desktop-app .sticker-picker-item:disabled { cursor: wait; opacity: .58; }
+.desktop-app .sticker-picker-item img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; user-select: none; }
+
+.desktop-app .workspace-chat-panel .chat-message.is-sticker .chat-message-bubble {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.desktop-app .workspace-chat-panel .chat-message.is-sticker .chat-sticker-message {
+  display: block;
+  width: min(100%, 300px);
+  max-height: 250px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  user-select: none;
+}
+
+.desktop-app .workspace-chat-panel .chat-message.is-sticker .chat-reactions { margin-top: 3px; }
+.desktop-app .workspace-chat-panel .chat-message.is-sticker .chat-delivery-status { margin-top: 1px; }
+
+@media (max-width: 640px) {
+  .desktop-app .workspace-chat-panel .sticker-picker { left: 12px; width: calc(100% - 24px); }
+  .desktop-app .sticker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .desktop-app .workspace-chat-panel .chat-message.is-sticker .chat-sticker-message { width: min(100%, 250px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-app .sticker-picker-item { transition: none; }
+}

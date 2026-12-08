@@ -5,6 +5,7 @@ import { useAuthenticatedMediaBlob, useAuthenticatedMediaUrl } from '../../share
 import { decryptE2eeAttachment } from '../../shared/crypto/e2eeDesktop.js';
 import { formatFileSize } from '../../shared/format/fileSize.js';
 import { dataUrlForBlob } from '../../shared/media/dataUrl.js';
+import { stickerById, stickerName } from '../../features/chats/stickers.js';
 
 function formatDuration(value) {
   const totalSeconds = Math.max(0, Math.round(Number(value) || 0));
@@ -274,6 +275,12 @@ function EncryptedAttachmentMessage({ accessToken, chatId, message, t }) {
   return <AttachmentPreview blob={state.blob} descriptor={descriptor} url={state.url} t={t} />;
 }
 
+function StickerMessage({ message, t }) {
+  const sticker = stickerById(message.payload);
+  if (!sticker) return <p className="chat-unsupported-message">{t('workspace.chatPanel.stickerUnavailable')}</p>;
+  return <img alt={stickerName(message.payload, t)} className="chat-sticker-message" draggable="false" src={sticker.image} />;
+}
+
 export function MessageContent({ accessToken, chatId, message, t }) {
   if (message.deleted_at) return <p className="chat-deleted-message">{t('workspace.chatPanel.deletedMessage')}</p>;
   if (message.type === 'system') return <GroupSystemMessage message={message} t={t} />;
@@ -281,6 +288,7 @@ export function MessageContent({ accessToken, chatId, message, t }) {
     return <p className="chat-encrypted-unavailable">{t('workspace.chatPanel.encryptedMessageUnavailable')}</p>;
   }
   if (message.type === 'text' || message.type === 'emoji') return <p>{message.payload}</p>;
+  if (message.type === 'sticker') return <StickerMessage message={message} t={t} />;
   if (message.encryption_state === 'e2ee_web_v1' && ['file', 'voice', 'video_note'].includes(message.type)) {
     return <EncryptedAttachmentMessage accessToken={accessToken} chatId={chatId} message={message} t={t} />;
   }

@@ -18,6 +18,7 @@ import { ChannelCommentsPanel } from './ChannelCommentsPanel.jsx';
 import { ChannelDetailsPanel } from './ChannelDetailsPanel.jsx';
 import { MessageContent } from './MessageContent.jsx';
 import { scrollHistoryToEnd } from './scrollHistoryToEnd.js';
+import { StickerPicker } from './StickerPicker.jsx';
 
 function initials(value) {
   return (value || '?').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
@@ -80,6 +81,7 @@ export function ChannelChatPanel({
   const [editingPost, setEditingPost] = useState(null);
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const [isStickerPickerOpen, setIsStickerPickerOpen] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [composerError, setComposerError] = useState('');
   const [panel, setPanel] = useState('posts');
@@ -262,6 +264,23 @@ export function ChannelChatPanel({
     }
   }
 
+  async function sendSticker(stickerId) {
+    if (!canPost || isSending || isLoadingMessages || editingPost || selectedFile) return false;
+    setComposerError('');
+    setIsSending(true);
+    try {
+      const message = await sendMessage(accessToken, chat.id, { type: 'sticker', text: stickerId });
+      setMessages((current) => upsertMessage(current, message));
+      void onMessageSent?.();
+      return true;
+    } catch (requestError) {
+      setComposerError(requestError.message);
+      return false;
+    } finally {
+      setIsSending(false);
+    }
+  }
+
   async function deletePost(post) {
     if (isSending || !window.confirm(t('workspace.channels.deletePostConfirm'))) return;
     setComposerError('');
@@ -307,6 +326,7 @@ export function ChannelChatPanel({
     setDraft(post.payload || '');
     setSelectedFile(null);
     setComposerError('');
+    setIsStickerPickerOpen(false);
   }
 
   function handleFileSelected(event) {
@@ -316,6 +336,7 @@ export function ChannelChatPanel({
     setSelectedFile(file);
     setEditingPost(null);
     setComposerError('');
+    setIsStickerPickerOpen(false);
   }
 
   function submitOnEnter(event) {
@@ -364,7 +385,7 @@ export function ChannelChatPanel({
         const isMine = String(post.sender_id) === String(currentUserId);
         const authorName = post.author?.display_name || post.author?.username || channel.title;
         const isNotificationTarget = String(post.id) === String(highlightedPostId);
-        return <article className={`chat-message channel-post ${isMine ? 'is-mine' : ''} ${isNotificationTarget ? 'is-notification-target' : ''}`} key={post.id} ref={(element) => {
+        return <article className={`chat-message channel-post ${isMine ? 'is-mine' : ''} ${post.type === 'sticker' ? 'is-sticker' : ''} ${isNotificationTarget ? 'is-notification-target' : ''}`} key={post.id} ref={(element) => {
           const postId = String(post.id);
           if (element) postElementRefs.current.set(postId, element);
           else postElementRefs.current.delete(postId);
@@ -383,10 +404,12 @@ export function ChannelChatPanel({
       {composerError ? <p className="chat-composer-error" role="alert">{composerError}</p> : null}
       {editingPost ? <div className="chat-composer-context"><Icon name="edit" size={15} /><span><strong>{t('workspace.channels.editingPost')}</strong><small>{t('workspace.channels.editPostHint')}</small></span><AraButton type="button" aria-label={t('workspace.chatPanel.cancelEdit')} onClick={() => { setEditingPost(null); setDraft(''); }} size="compact" variant="ghost"><Icon name="close" size={15} /></AraButton></div> : null}
       {selectedFile ? <div className="chat-draft-type"><span><Icon name={selectedFile.type.startsWith('image/') ? 'image' : selectedFile.type.startsWith('video/') ? 'video' : 'document'} size={16} /></span><div><strong>{t('workspace.chatPanel.attachmentReady')}</strong><small>{selectedFile.name}{formatFileSize(selectedFile.size) ? ` · ${formatFileSize(selectedFile.size)}` : ''}</small></div><AraButton type="button" aria-label={t('workspace.chatPanel.removeAttachment')} onClick={() => setSelectedFile(null)} disabled={isSending} size="compact" variant="ghost"><Icon name="close" size={15} /></AraButton></div> : null}
+      <StickerPicker id="channel-sticker-picker" isOpen={isStickerPickerOpen} isSending={isSending} onClose={() => setIsStickerPickerOpen(false)} onSelect={sendSticker} t={t} />
       <form className="chat-composer channel-post-composer" onSubmit={submitPost}>
         <input ref={fileInputRef} className="sr-only" type="file" accept={ACCEPTED_FILE_TYPES} onChange={handleFileSelected} disabled={isLoadingMessages || isSending || Boolean(editingPost)} />
         <AraButton className="chat-composer-icon" type="button" aria-label={t('workspace.chatPanel.attachFile')} title={t('workspace.chatPanel.attachFile')} onClick={() => fileInputRef.current?.click()} disabled={isLoadingMessages || isSending || Boolean(editingPost)} size="icon" variant="ghost"><Icon name="attachment" size={18} /></AraButton>
-        <label className="sr-only" htmlFor="channel-post-input">{t('workspace.channels.postLabel')}</label><textarea id="channel-post-input" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={submitOnEnter} rows="1" maxLength="4000" placeholder={editingPost ? t('workspace.chatPanel.editPlaceholder') : t('workspace.channels.postPlaceholder')} disabled={isLoadingMessages || isSending} />
+        <AraButton aria-controls="channel-sticker-picker" aria-expanded={isStickerPickerOpen} className={`chat-composer-icon ${isStickerPickerOpen ? 'is-active' : ''}`} type="button" aria-label={t('workspace.chatPanel.openStickerPanel')} title={t('workspace.chatPanel.openStickerPanel')} onClick={() => setIsStickerPickerOpen((current) => !current)} disabled={isLoadingMessages || isSending || Boolean(editingPost) || Boolean(selectedFile)} size="icon" variant="ghost"><Icon name="sticker" size={18} /></AraButton>
+        <label className="sr-only" htmlFor="channel-post-input">{t('workspace.channels.postLabel')}</label><textarea id="channel-post-input" value={draft} onChange={(event) => { setDraft(event.target.value); setIsStickerPickerOpen(false); }} onKeyDown={submitOnEnter} rows="1" maxLength="4000" placeholder={editingPost ? t('workspace.chatPanel.editPlaceholder') : t('workspace.channels.postPlaceholder')} disabled={isLoadingMessages || isSending} />
         <AraButton className="chat-send-button" type="submit" disabled={(!draft.trim() && !selectedFile) || isLoadingMessages || isSending} aria-label={isSending ? t('workspace.channels.publishing') : editingPost ? t('workspace.chatPanel.saveEdit') : t('workspace.channels.publish')} size="icon" variant="primary"><Icon name={editingPost ? 'save' : 'send'} size={18} /></AraButton>
       </form>
       <p className="chat-composer-hint">{editingPost ? t('workspace.channels.editPostHint') : t('workspace.channels.postHint')}</p>

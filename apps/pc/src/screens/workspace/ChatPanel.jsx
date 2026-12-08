@@ -33,6 +33,7 @@ import { MessageContent, displayMessageType } from './MessageContent.jsx';
 import { MessageContextMenu, messageMenuPositionFromEvent } from './MessageContextMenu.jsx';
 import { messageDeliveryIndicator } from './messageDeliveryStatus.js';
 import { scrollHistoryToEnd } from './scrollHistoryToEnd.js';
+import { StickerPicker } from './StickerPicker.jsx';
 
 const AVATAR_TONES = ['violet', 'coral', 'yellow', 'blue'];
 function initials(displayName, username) {
@@ -258,6 +259,7 @@ function DirectChatPanel({
   const [highlightedMessageId, setHighlightedMessageId] = useState(null);
   const [recordedMedia, setRecordedMedia] = useState(null);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
+  const [isStickerPickerOpen, setIsStickerPickerOpen] = useState(false);
   const { recording, start: startRecording, stop: stopRecording, cancel: cancelRecording } = useMediaRecorder();
   const recordingVideoRef = useRef(null);
   const mediaMenuRef = useRef(null);
@@ -593,6 +595,7 @@ function DirectChatPanel({
     setDraft(value);
     setComposerError('');
     if (value) setIsMediaMenuOpen(false);
+    if (value) setIsStickerPickerOpen(false);
     window.clearTimeout(typingStopTimerRef.current);
     if (!value) {
       stopTyping();
@@ -670,6 +673,29 @@ function DirectChatPanel({
     setReplyingTo(null);
     stopTyping();
     void onMessageSent?.();
+  }
+
+  async function sendSticker(stickerId) {
+    if (isSending || isLoadingMessages || editingMessage || selectedFile || recordedMedia || isRecording) return false;
+    setComposerError('');
+    setIsSending(true);
+    try {
+      const message = await sendMessage(accessToken, chat.id, {
+        type: 'sticker',
+        text: stickerId,
+        reply_to_message_id: replyingTo?.id ?? null,
+      });
+      setMessages((current) => upsertMessage(current, message));
+      setReplyingTo(null);
+      stopTyping();
+      void onMessageSent?.();
+      return true;
+    } catch (requestError) {
+      setComposerError(requestError.message);
+      return false;
+    } finally {
+      setIsSending(false);
+    }
   }
 
   async function submitMessage(event) {
@@ -762,6 +788,7 @@ function DirectChatPanel({
     if (!file) return;
     setComposerError('');
     setIsMediaMenuOpen(false);
+    setIsStickerPickerOpen(false);
     setRecordedMedia(null);
     setSelectedFile(file);
   }
@@ -770,6 +797,7 @@ function DirectChatPanel({
     if (isLoadingMessages || isSending || editingMessage || selectedFile || recordedMedia || callState !== 'idle') return;
     setComposerError('');
     setIsMediaMenuOpen(false);
+    setIsStickerPickerOpen(false);
     stopTyping();
     void startRecording(kind)
       .then(({ media, error }) => {
@@ -792,6 +820,7 @@ function DirectChatPanel({
     setSelectedFile(null);
     setRecordedMedia(null);
     setReplyingTo(null);
+    setIsStickerPickerOpen(false);
   }
 
   function openMessageActionMenu(event, message, isMine) {
@@ -846,7 +875,7 @@ function DirectChatPanel({
             const deliveryIndicator = isMine ? messageDeliveryIndicator(message.delivery_status) : null;
             const deliveryStatus = deliveryIndicator ? deliveryStatusLabel(deliveryIndicator.tone, t) : '';
             const e2eeMessageStatus = encryptedMessageStatus(message, t);
-            return <article aria-expanded={messageActionMenu?.message.id === message.id} aria-haspopup={message.deleted_at ? undefined : 'menu'} aria-label={message.deleted_at ? undefined : t('workspace.chatPanel.messageActions')} className={`chat-message ${isMine ? 'is-mine' : ''} ${message.is_pinned ? 'is-pinned' : ''} ${highlightedMessageId === message.id ? 'is-notification-target' : ''}`} key={message.id} onContextMenu={message.deleted_at ? undefined : (event) => openMessageActionMenu(event, message, isMine)} onKeyDown={message.deleted_at ? undefined : (event) => handleMessageActionMenuKeyDown(event, message, isMine)} ref={(element) => {
+            return <article aria-expanded={messageActionMenu?.message.id === message.id} aria-haspopup={message.deleted_at ? undefined : 'menu'} aria-label={message.deleted_at ? undefined : t('workspace.chatPanel.messageActions')} className={`chat-message ${isMine ? 'is-mine' : ''} ${message.type === 'sticker' ? 'is-sticker' : ''} ${message.is_pinned ? 'is-pinned' : ''} ${highlightedMessageId === message.id ? 'is-notification-target' : ''}`} key={message.id} onContextMenu={message.deleted_at ? undefined : (event) => openMessageActionMenu(event, message, isMine)} onKeyDown={message.deleted_at ? undefined : (event) => handleMessageActionMenuKeyDown(event, message, isMine)} ref={(element) => {
               const messageId = String(message.id);
               if (element) messageElementRefs.current.set(messageId, element);
               else messageElementRefs.current.delete(messageId);
@@ -876,9 +905,11 @@ function DirectChatPanel({
           <AraButton type="button" className="chat-recording-cancel" onClick={() => void cancelRecording()} aria-label={t('workspace.chatPanel.cancelRecording')} title={t('workspace.chatPanel.cancelRecording')} size="icon" variant="ghost"><Icon name="close" size={16} /></AraButton>
           <AraButton type="button" className="chat-recording-stop" onClick={() => void stopRecording()} disabled={recording.status !== 'recording'} aria-label={t('workspace.chatPanel.stopRecording')} title={t('workspace.chatPanel.stopRecording')} size="icon" variant="primary"><Icon name="pause" size={16} /></AraButton>
         </div> : null}
+        <StickerPicker id="direct-sticker-picker" isOpen={isStickerPickerOpen} isSending={isSending} onClose={() => setIsStickerPickerOpen(false)} onSelect={sendSticker} t={t} />
         <form className="chat-composer" onSubmit={submitMessage}>
           <input ref={fileInputRef} className="sr-only" type="file" accept={ACCEPTED_FILE_TYPES} onChange={handleFileSelected} disabled={isLoadingMessages || isSending || Boolean(editingMessage) || isRecording || Boolean(recordedMedia)} />
           <AraButton className="chat-composer-icon" type="button" aria-label={t('workspace.chatPanel.attachFile')} title={t('workspace.chatPanel.attachFile')} onClick={() => fileInputRef.current?.click()} disabled={isLoadingMessages || isSending || Boolean(editingMessage) || isRecording || Boolean(recordedMedia)} size="icon" variant="ghost"><Icon name="attachment" size={18} /></AraButton>
+          <AraButton aria-controls="direct-sticker-picker" aria-expanded={isStickerPickerOpen} className={`chat-composer-icon ${isStickerPickerOpen ? 'is-active' : ''}`} type="button" aria-label={t('workspace.chatPanel.openStickerPanel')} title={t('workspace.chatPanel.openStickerPanel')} onClick={() => { setIsMediaMenuOpen(false); setIsStickerPickerOpen((current) => !current); }} disabled={isLoadingMessages || isSending || Boolean(editingMessage) || isRecording || Boolean(recordedMedia) || Boolean(selectedFile)} size="icon" variant="ghost"><Icon name="sticker" size={18} /></AraButton>
           <label className="sr-only" htmlFor="chat-message-input">{t('workspace.chatPanel.composerLabel')}</label>
           <textarea id="chat-message-input" value={composerValue} onChange={(event) => editingMessage ? setEditText(event.target.value) : updateDraft(event.target.value)} onKeyDown={submitOnEnter} rows="1" maxLength="4000" placeholder={composerPlaceholder} aria-invalid={Boolean(composerError)} aria-describedby={composerError ? 'chat-message-error' : undefined} disabled={isLoadingMessages || isSending || isRecording} />
           <div className="chat-composer-actions" ref={mediaMenuRef}>

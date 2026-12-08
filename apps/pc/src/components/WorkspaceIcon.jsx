@@ -91,6 +91,7 @@ export function WorkspaceIcon({ name, size = 20 }) {
   if (name === 'pin') return <svg {...commonProps}><path d="m15.5 4 4.5 4.5-3 1.1-2.9 4.9-2.6-2.6-4.9 2.9L5.5 12l4.9-2.9L11.5 6 15.5 4Z" /><path d="m11.5 14.5-6 6" /></svg>;
   if (name === 'reply') return <svg {...commonProps}><path d="m9 8-5 4 5 4" /><path d="M5 12h8.5a6.5 6.5 0 0 1 6.5 6.5" /></svg>;
   if (name === 'smile') return <svg {...commonProps}><circle cx="12" cy="12" r="8.5" /><path d="M8.5 14.2c1 1.5 2.1 2.2 3.5 2.2s2.5-.7 3.5-2.2M9 9.5h.1M15 9.5h.1" /></svg>;
+  if (name === 'sticker') return <svg {...commonProps}><path d="M5 4.5h14v10.8a4.2 4.2 0 0 1-4.2 4.2H5Z" /><path d="M14.8 19.5V15a4.5 4.5 0 0 0 4.2 4.5" /><path d="M8.5 9.5h.01M14.5 9.5h.01M9 13.5s1 1.2 3 1.2 3-1.2 3-1.2" /></svg>;
   if (name === 'trash') return <svg {...commonProps}><path d="M4 7h16M9 7V4h6v3M7 7l.8 13h8.4L17 7M10 11v5M14 11v5" /></svg>;
   return null;
 }
