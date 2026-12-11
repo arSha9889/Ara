@@ -1,6 +1,7 @@
 package arachat.messenger
 
 import android.content.Context
+import android.os.Build
 
 enum class AndroidPushProvider(val sdkKey: String) {
   RUSTORE("rustore"),
@@ -19,11 +20,38 @@ object PushProviderSelector {
     }
 
   private fun installerPackageName(context: Context): String? =
+    installerPackageNameForSdk(
+      sdkInt = Build.VERSION.SDK_INT,
+      legacyInstallerPackageName = {
+        @Suppress("DEPRECATION")
+        context.packageManager.getInstallerPackageName(context.packageName)
+      },
+      api30InstallerPackageName = {
+        Api30InstallerPackageName.get(context)
+      },
+    )
+
+  internal fun installerPackageNameForSdk(
+    sdkInt: Int,
+    legacyInstallerPackageName: () -> String?,
+    api30InstallerPackageName: () -> String?,
+  ): String? =
     try {
-      context.packageManager
-        .getInstallSourceInfo(context.packageName)
-        .installingPackageName
+      if (sdkInt >= Build.VERSION_CODES.R) {
+        api30InstallerPackageName()
+      } else {
+        legacyInstallerPackageName()
+      }
+    } catch (_: NoSuchMethodError) {
+      null
     } catch (_: Exception) {
       null
     }
+}
+
+private object Api30InstallerPackageName {
+  fun get(context: Context): String? =
+    context.packageManager
+      .getInstallSourceInfo(context.packageName)
+      .installingPackageName
 }
