@@ -27,41 +27,77 @@ class AppConfigModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
     promise.resolve("android-${UUID.randomUUID()}")
   }
 
-  private fun installSource(): Map<String, Any> {
-    return try {
-      val packageManager = reactApplicationContext.packageManager
-      val packageName = reactApplicationContext.packageName
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val sourceInfo = packageManager.getInstallSourceInfo(packageName)
-        mutableMapOf<String, Any>(
-          "packageSource" to sourceInfo.packageSource,
-          "isFileInstall" to (
-            sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE ||
-              sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
-            ),
-        ).apply {
-          sourceInfo.installingPackageName
-            ?.takeIf { it.isNotBlank() }
-            ?.let { put("installerPackageName", it) }
-        }
-      } else {
-        val installerPackageName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-          packageManager.getInstallSourceInfo(packageName).installingPackageName
-        } else {
-          @Suppress("DEPRECATION")
-          packageManager.getInstallerPackageName(packageName)
-        }
-        installerPackageName
-          ?.takeIf { it.isNotBlank() }
-          ?.let { mapOf("installerPackageName" to it) }
-          ?: emptyMap()
-      }
-    } catch (_: Exception) {
-      emptyMap()
-    }
-  }
+  private fun installSource(): Map<String, Any> =
+    installSourceForSdk(
+      sdkInt = Build.VERSION.SDK_INT,
+      legacyInstallSource = {
+        legacyInstallSource(reactApplicationContext)
+      },
+      api30InstallSource = {
+        Api30InstallSource.get(reactApplicationContext)
+      },
+      api33InstallSource = {
+        Api33InstallSource.get(reactApplicationContext)
+      },
+    )
 
   companion object {
     const val NAME = "AppConfig"
+
+    internal fun installSourceForSdk(
+      sdkInt: Int,
+      legacyInstallSource: () -> Map<String, Any>,
+      api30InstallSource: () -> Map<String, Any>,
+      api33InstallSource: () -> Map<String, Any>,
+    ): Map<String, Any> =
+      try {
+        when {
+          sdkInt >= Build.VERSION_CODES.TIRAMISU -> api33InstallSource()
+          sdkInt >= Build.VERSION_CODES.R -> api30InstallSource()
+          else -> legacyInstallSource()
+        }
+      } catch (_: LinkageError) {
+        emptyMap()
+      } catch (_: Exception) {
+        emptyMap()
+      }
+
+    private fun legacyInstallSource(reactContext: ReactApplicationContext): Map<String, Any> {
+      @Suppress("DEPRECATION")
+      val installerPackageName = reactContext.packageManager.getInstallerPackageName(reactContext.packageName)
+
+      return installerPackageName
+        ?.takeIf { it.isNotBlank() }
+        ?.let { mapOf("installerPackageName" to it) }
+        ?: emptyMap()
+    }
+  }
+}
+
+private object Api30InstallSource {
+  fun get(reactContext: ReactApplicationContext): Map<String, Any> =
+    reactContext.packageManager
+      .getInstallSourceInfo(reactContext.packageName)
+      .installingPackageName
+      ?.takeIf { it.isNotBlank() }
+      ?.let { mapOf("installerPackageName" to it) }
+      ?: emptyMap()
+}
+
+private object Api33InstallSource {
+  fun get(reactContext: ReactApplicationContext): Map<String, Any> {
+    val sourceInfo = reactContext.packageManager.getInstallSourceInfo(reactContext.packageName)
+
+    return mutableMapOf<String, Any>(
+      "packageSource" to sourceInfo.packageSource,
+      "isFileInstall" to (
+        sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE ||
+          sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
+        ),
+    ).apply {
+      sourceInfo.installingPackageName
+        ?.takeIf { it.isNotBlank() }
+        ?.let { put("installerPackageName", it) }
+    }
   }
 }
