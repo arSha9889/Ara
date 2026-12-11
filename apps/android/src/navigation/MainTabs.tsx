@@ -19,7 +19,7 @@ import { InterfaceIcon } from '../ui/InterfaceIcon';
 export type MainTabParamList = {
   Chats: undefined;
   Calls: undefined;
-  Search: { mode?: 'call' } | undefined;
+  Search: { mode?: 'call'; profileUsername?: string; profileLinkId?: string } | undefined;
   Profile: undefined;
   Settings: undefined;
 };

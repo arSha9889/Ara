@@ -1,6 +1,6 @@
 # AraChat Android
 
-Нативный Android-клиент AraChat на React Native. Минимальная версия ОС — Android 13 (API 33), идентификатор приложения — `arachat.messenger`.
+Нативный Android-клиент AraChat на React Native. Минимальная версия ОС — Android 8.0 (API 26), идентификатор приложения — `arachat.messenger`.
 
 Реализация Android v1 завершена. До публичного релиза остаются проверки на
 физических устройствах, настройка production-инфраструктуры push, выпуск
@@ -71,7 +71,7 @@ npm run android:assemble:release:direct
 npm run android:assemble:release:rustore
 ```
 
-`android:assemble:debug` и `npm run android` используют direct-вариант. Release APK находятся в `android/app/build/outputs/apk/direct/release/` и `android/app/build/outputs/apk/rustore/release/`. Для `android:assemble:debug` и запуска на устройстве при необходимости передавайте `-PARACHAT_API_BASE_URL` напрямую в Gradle, как в примере выше. Обе release-сборки используют один production-ключ и `applicationId`, но имеют разные версии: RuStore — `1.0.1` (код `9`), сайт — `1.0.3` (код `9`). Следующий релиз каждого канала должен повышать его version code и не может быть ниже `9`, поскольку APK могут обновлять друг друга при одинаковой подписи.
+`android:assemble:debug` и `npm run android` используют direct-вариант. Release APK находятся в `android/app/build/outputs/apk/direct/release/` и `android/app/build/outputs/apk/rustore/release/`. Для `android:assemble:debug` и запуска на устройстве при необходимости передавайте `-PARACHAT_API_BASE_URL` напрямую в Gradle, как в примере выше. Обе release-сборки используют один production-ключ, `applicationId`, версию `1.1` и version code `10`. Следующий релиз каждого канала должен повышать его version code и не может быть ниже `10`, поскольку APK могут обновлять друг друга при одинаковой подписи.
 
 ## Границы текущей основы
 

@@ -5,6 +5,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ActivityIndicator,
   Alert,
+  PermissionsAndroid,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -33,12 +35,36 @@ import { blockUser } from '../../safety/api/safetyApi';
 import { useDirectCall } from '../../calls/DirectCallProvider';
 import {
   normalizeUserSearchQuery,
+  getPublicUser,
+  matchPhoneContacts,
+  phoneContactMatchBatchSize,
   searchPublicUsers,
   type PublicUser,
 } from '../api/searchApi';
+import {
+  getDevicePhoneContacts,
+  openPhoneContactInvite,
+  type DevicePhoneContact,
+} from '../phoneContacts';
+import { publicProfileUrl } from '../profileLinks';
 
 function publicUserName(user: PublicUser, fallback: string): string {
   return user.profile?.display_name || user.profile?.username || fallback;
+}
+
+interface MatchedPhoneContact {
+  contact: DevicePhoneContact;
+  user: PublicUser;
+}
+
+function chunkContacts(contacts: DevicePhoneContact[]): DevicePhoneContact[][] {
+  const chunks: DevicePhoneContact[][] = [];
+
+  for (let index = 0; index < contacts.length; index += phoneContactMatchBatchSize) {
+    chunks.push(contacts.slice(index, index + phoneContactMatchBatchSize));
+  }
+
+  return chunks;
 }
 
 export function SearchScreen() {
@@ -59,9 +85,47 @@ export function SearchScreen() {
   const [isStartingCall, setIsStartingCall] = useState(false);
   const [isBlocking, setIsBlocking] = useState(false);
   const [isReportVisible, setIsReportVisible] = useState(false);
+  const [isSyncingContacts, setIsSyncingContacts] = useState(false);
+  const [phoneContactsSynced, setPhoneContactsSynced] = useState(false);
+  const [matchedPhoneContacts, setMatchedPhoneContacts] = useState<MatchedPhoneContact[]>([]);
+  const [invitablePhoneContacts, setInvitablePhoneContacts] = useState<DevicePhoneContact[]>([]);
+  const [inviteContact, setInviteContact] = useState<DevicePhoneContact | null>(null);
+  const [contactsError, setContactsError] = useState('');
+  const openedProfileLinkId = useRef<string | null>(null);
   const normalizedQuery = normalizeUserSearchQuery(query);
   const hasSearchQuery = normalizedQuery.length >= 2;
   const isCallMode = route.params?.mode === 'call';
+  const profileInviteUrl = publicProfileUrl(session?.user.username);
+
+  useEffect(() => {
+    const profileUsername = route.params?.profileUsername;
+    const profileLinkId = route.params?.profileLinkId ?? profileUsername;
+    let active = true;
+
+    if (!profileUsername || !profileLinkId || openedProfileLinkId.current === profileLinkId) {
+      return () => {
+        active = false;
+      };
+    }
+
+    openedProfileLinkId.current = profileLinkId;
+    setError('');
+    getPublicUser(profileUsername)
+      .then(user => {
+        if (active) {
+          setSelectedUser(user);
+        }
+      })
+      .catch(nextError => {
+        if (active) {
+          setError(t(authErrorKey(nextError)));
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [route.params?.profileLinkId, route.params?.profileUsername, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -167,6 +231,81 @@ export function SearchScreen() {
     }
   }
 
+  async function syncPhoneContacts(): Promise<void> {
+    if (isSyncingContacts || Platform.OS !== 'android') {
+      return;
+    }
+
+    setContactsError('');
+    setIsSyncingContacts(true);
+    try {
+      const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CONTACTS);
+      if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+        setPhoneContactsSynced(false);
+        setMatchedPhoneContacts([]);
+        setInvitablePhoneContacts([]);
+        setContactsError(t('contactsPermissionDenied'));
+        return;
+      }
+
+      const contacts = await getDevicePhoneContacts();
+      const matches = (
+        await Promise.all(
+          chunkContacts(contacts).map(chunk =>
+            matchPhoneContacts(chunk.map(contact => ({
+              contactId: contact.id,
+              phoneNumbers: contact.phoneNumbers.slice(0, 16),
+            }))),
+          ),
+        )
+      ).flat();
+      const contactsById = new Map(contacts.map(contact => [contact.id, contact]));
+      const matchedContactIds = new Set<string>();
+      const seenMatches = new Set<string>();
+      const resolvedMatches: MatchedPhoneContact[] = [];
+
+      matches.forEach(match => {
+        const contact = contactsById.get(match.contact_id);
+        const matchKey = `${match.contact_id}:${match.user.id}`;
+        if (!contact || match.user.id === session?.user.id || seenMatches.has(matchKey)) {
+          return;
+        }
+        seenMatches.add(matchKey);
+        matchedContactIds.add(contact.id);
+        resolvedMatches.push({ contact, user: match.user });
+      });
+
+      setMatchedPhoneContacts(resolvedMatches);
+      setInvitablePhoneContacts(contacts.filter(contact => !matchedContactIds.has(contact.id)));
+      setPhoneContactsSynced(true);
+    } catch (nextError) {
+      setPhoneContactsSynced(false);
+      setMatchedPhoneContacts([]);
+      setInvitablePhoneContacts([]);
+      setContactsError(t(authErrorKey(nextError)));
+    } finally {
+      setIsSyncingContacts(false);
+    }
+  }
+
+  async function sendPhoneContactInvite(kind: 'install' | 'profile'): Promise<void> {
+    const phoneNumber = inviteContact?.phoneNumbers[0];
+    if (!phoneNumber) {
+      return;
+    }
+
+    setContactsError('');
+    try {
+      const message = kind === 'profile' && profileInviteUrl
+        ? `${t('contactsInviteProfileMessage')} ${profileInviteUrl}`
+        : t('contactsInviteMessage');
+      setInviteContact(null);
+      await openPhoneContactInvite(phoneNumber, message);
+    } catch {
+      setContactsError(t('contactsInviteUnavailable'));
+    }
+  }
+
   const selectedName = selectedUser ? publicUserName(selectedUser, t('profileFallback')) : '';
 
   function confirmBlockSelectedUser(): void {
@@ -207,8 +346,41 @@ export function SearchScreen() {
   return (
     <AppScreen>
       <Text style={sharedStyles.eyebrow}>{t(isCallMode ? 'newCallSearchEyebrow' : 'newConnections')}</Text>
-      <Text style={sharedStyles.title}>{t(isCallMode ? 'newCallSearchTitle' : 'search')}</Text>
+      <Text style={sharedStyles.title}>{t(isCallMode ? 'newCallSearchTitle' : 'contacts')}</Text>
       <Text style={styles.intro}>{t(isCallMode ? 'newCallSearchDescription' : 'searchIntro')}</Text>
+
+      {!isCallMode ? (
+        <View style={[sharedStyles.glassCard, styles.contactsSyncCard]}>
+          <View style={styles.contactsSyncCopy}>
+            <View accessibilityElementsHidden style={styles.contactsSyncIcon}>
+              <Icon color={colors.primary} name="groups" size={22} />
+            </View>
+            <View style={styles.contactsSyncText}>
+              <Text style={styles.contactsSyncTitle}>{t('contactsSyncTitle')}</Text>
+              <Text style={styles.contactsSyncDescription}>{t('contactsSyncDescription')}</Text>
+            </View>
+          </View>
+          <Pressable
+            accessibilityLabel={t(isSyncingContacts ? 'contactsSyncing' : 'contactsSyncAction')}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isSyncingContacts }}
+            disabled={isSyncingContacts}
+            onPress={() => {
+              syncPhoneContacts().catch(() => undefined);
+            }}
+            style={({ pressed }) => [
+              styles.contactsSyncButton,
+              isSyncingContacts && styles.contactsSyncButtonDisabled,
+              pressed && !isSyncingContacts && styles.contactsSyncButtonPressed,
+            ]}
+          >
+            {isSyncingContacts ? <ActivityIndicator color={colors.onAccent} size="small" /> : null}
+            <Text style={styles.contactsSyncButtonLabel}>
+              {t(isSyncingContacts ? 'contactsSyncing' : 'contactsSyncAction')}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={styles.searchBox}>
         <Icon color={colors.primary} name="search" size={22} />
@@ -237,7 +409,74 @@ export function SearchScreen() {
         </View>
       ) : null}
 
-      {!hasSearchQuery ? (
+      {contactsError ? (
+        <View accessibilityRole="alert" style={[sharedStyles.glassCard, styles.errorCard]}>
+          <Text style={styles.errorText}>{contactsError}</Text>
+        </View>
+      ) : null}
+
+      {!isCallMode && phoneContactsSynced ? (
+        <View style={styles.phoneContactSections}>
+          <View style={styles.phoneContactSection}>
+            <Text style={styles.phoneContactSectionTitle}>{t('contactsOnAraChat')}</Text>
+            <Text style={styles.phoneContactSectionDescription}>{t('contactsOnAraChatDescription')}</Text>
+            {matchedPhoneContacts.length > 0 ? matchedPhoneContacts.map(({ contact, user }) => (
+              <Pressable
+                accessibilityHint={t('searchOpenProfile')}
+                accessibilityLabel={contact.name}
+                accessibilityRole="button"
+                key={`${contact.id}:${user.id}`}
+                onPress={() => setSelectedUser(user)}
+                style={({ pressed }) => [styles.result, pressed && styles.resultPressed]}
+              >
+                <ChatAvatar
+                  avatarRef={user.profile?.avatar_ref}
+                  avatarType={user.profile?.avatar_type}
+                  label={contact.name}
+                  size="regular"
+                />
+                <View style={styles.resultCopy}>
+                  <View style={styles.resultTitleRow}>
+                    <Text numberOfLines={1} style={styles.resultName}>{contact.name}</Text>
+                    {user.is_official ? <Text accessibilityLabel={t('officialAccount')} style={styles.officialMark}>✓</Text> : null}
+                  </View>
+                  <Text numberOfLines={1} style={styles.username}>
+                    {user.profile?.username ? `@${user.profile.username}` : publicUserName(user, t('profileFallback'))}
+                  </Text>
+                </View>
+                <View accessibilityElementsHidden style={styles.chevron}>
+                  <Icon color={colors.textFaint} name="chevronRight" size={20} />
+                </View>
+              </Pressable>
+            )) : <Text style={styles.phoneContactEmpty}>{t('contactsOnAraChatEmpty')}</Text>}
+          </View>
+
+          {invitablePhoneContacts.length > 0 ? (
+            <View style={styles.phoneContactSection}>
+              <Text style={styles.phoneContactSectionTitle}>{t('contactsInviteTitle')}</Text>
+              <Text style={styles.phoneContactSectionDescription}>{t('contactsInviteDescription')}</Text>
+              {invitablePhoneContacts.map(contact => (
+                <View key={contact.id} style={styles.invitableContact}>
+                  <View style={styles.invitableContactCopy}>
+                    <Text numberOfLines={1} style={styles.resultName}>{contact.name}</Text>
+                    <Text numberOfLines={1} style={styles.username}>{contact.phoneNumbers[0]}</Text>
+                  </View>
+                  <Pressable
+                    accessibilityLabel={`${t('contactsInvite')}: ${contact.name}`}
+                    accessibilityRole="button"
+                    onPress={() => setInviteContact(contact)}
+                    style={({ pressed }) => [styles.inviteButton, pressed && styles.inviteButtonPressed]}
+                  >
+                    <Text style={styles.inviteButtonLabel}>{t('contactsInvite')}</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {!hasSearchQuery && !phoneContactsSynced ? (
         <View style={styles.emptyState}>
           <EmptyState
             description={t('searchEmptyDescription')}
@@ -390,6 +629,60 @@ export function SearchScreen() {
             </View>
           </View>
       </AnimatedBottomSheet>
+      <AnimatedBottomSheet
+        accessibilityLabel={t('close')}
+        onClose={() => setInviteContact(null)}
+        sheetStyle={styles.inviteSheet}
+        visible={Boolean(inviteContact)}
+      >
+        <View>
+          <View style={styles.sheetHandle} />
+          <Text style={styles.inviteSheetTitle}>{t('contactsInviteTitle')}</Text>
+          <Text numberOfLines={1} style={styles.inviteSheetContact}>{inviteContact?.name}</Text>
+          <Text style={styles.inviteSheetDescription}>{t('contactsInviteDescription')}</Text>
+          <View style={styles.inviteOptions}>
+            <Pressable
+              accessibilityLabel={t('contactsInviteInstallLink')}
+              accessibilityRole="button"
+              onPress={() => {
+                sendPhoneContactInvite('install').catch(() => undefined);
+              }}
+              style={({ pressed }) => [
+                styles.inviteOption,
+                styles.inviteInstallOption,
+                pressed && styles.inviteInstallOptionPressed,
+              ]}
+            >
+              <Icon color={colors.onAccent} name="download" size={22} />
+              <View style={styles.inviteOptionCopy}>
+                <Text style={styles.inviteInstallOptionTitle}>{t('contactsInviteInstallLink')}</Text>
+                <Text style={styles.inviteInstallOptionDescription}>{t('contactsInviteInstallLinkDescription')}</Text>
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityLabel={t('contactsInviteProfileLink')}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !profileInviteUrl }}
+              disabled={!profileInviteUrl}
+              onPress={() => {
+                sendPhoneContactInvite('profile').catch(() => undefined);
+              }}
+              style={({ pressed }) => [
+                styles.inviteOption,
+                styles.inviteProfileOption,
+                !profileInviteUrl && styles.inviteOptionDisabled,
+                pressed && profileInviteUrl && styles.inviteProfileOptionPressed,
+              ]}
+            >
+              <Icon color={colors.primary} name="profile" size={22} />
+              <View style={styles.inviteOptionCopy}>
+                <Text style={styles.inviteProfileOptionTitle}>{t('contactsInviteProfileLink')}</Text>
+                <Text style={styles.inviteProfileOptionDescription}>{t('contactsInviteProfileLinkDescription')}</Text>
+              </View>
+            </Pressable>
+          </View>
+        </View>
+      </AnimatedBottomSheet>
       <ReportUserSheet
         onClose={() => setIsReportVisible(false)}
         onSubmitted={() => Alert.alert(t('reportSubmitted'))}
@@ -407,6 +700,59 @@ function createStyles(colors: AppColors) {
     fontSize: 16,
     lineHeight: 23,
     marginTop: spacing.xs,
+  },
+  contactsSyncCard: {
+    marginTop: spacing.lg,
+    padding: spacing.md,
+  },
+  contactsSyncCopy: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  contactsSyncIcon: {
+    alignItems: 'center',
+    backgroundColor: colors.accentSubtle,
+    borderRadius: 14,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  contactsSyncText: {
+    flex: 1,
+  },
+  contactsSyncTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  contactsSyncDescription: {
+    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 3,
+  },
+  contactsSyncButton: {
+    alignItems: 'center',
+    backgroundColor: colors.primaryStrong,
+    borderRadius: 12,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    marginTop: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+  },
+  contactsSyncButtonDisabled: {
+    opacity: 0.58,
+  },
+  contactsSyncButtonPressed: {
+    backgroundColor: colors.primaryPressed,
+  },
+  contactsSyncButtonLabel: {
+    color: colors.onAccent,
+    fontSize: 15,
+    fontWeight: '700',
   },
   searchBox: {
     alignItems: 'center',
@@ -446,6 +792,29 @@ function createStyles(colors: AppColors) {
   results: {
     marginTop: spacing.md,
   },
+  phoneContactSections: {
+    marginTop: spacing.lg,
+  },
+  phoneContactSection: {
+    marginBottom: spacing.xl,
+  },
+  phoneContactSectionTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  phoneContactSectionDescription: {
+    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: spacing.xs,
+  },
+  phoneContactEmpty: {
+    color: colors.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: spacing.md,
+  },
   result: {
     alignItems: 'center',
     borderBottomColor: colors.divider,
@@ -457,6 +826,35 @@ function createStyles(colors: AppColors) {
   },
   resultPressed: {
     backgroundColor: colors.surface,
+  },
+  invitableContact: {
+    alignItems: 'center',
+    borderBottomColor: colors.divider,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minHeight: 68,
+    paddingVertical: spacing.sm,
+  },
+  invitableContactCopy: {
+    flex: 1,
+  },
+  inviteButton: {
+    alignItems: 'center',
+    borderColor: colors.primary,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+  },
+  inviteButtonPressed: {
+    backgroundColor: colors.accentSubtle,
+  },
+  inviteButtonLabel: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '700',
   },
   resultCopy: {
     flex: 1,
@@ -470,12 +868,12 @@ function createStyles(colors: AppColors) {
     color: colors.text,
     flexShrink: 1,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   officialMark: {
     color: colors.primary,
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   username: {
     color: colors.textMuted,
@@ -490,6 +888,9 @@ function createStyles(colors: AppColors) {
   },
   sheet: {
     alignItems: 'center',
+  },
+  inviteSheet: {
+    alignItems: 'stretch',
   },
   sheetHandle: {
     backgroundColor: colors.textFaint,
@@ -524,6 +925,80 @@ function createStyles(colors: AppColors) {
     marginBottom: spacing.lg,
     marginTop: spacing.md,
     textAlign: 'center',
+  },
+  inviteSheetTitle: {
+    color: colors.text,
+    fontSize: 22,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  inviteSheetContact: {
+    color: colors.primary,
+    fontSize: 16,
+    marginTop: spacing.xs,
+    textAlign: 'center',
+  },
+  inviteSheetDescription: {
+    color: colors.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: spacing.md,
+    textAlign: 'center',
+  },
+  inviteOptions: {
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+  },
+  inviteOption: {
+    alignItems: 'center',
+    borderRadius: 14,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    minHeight: 64,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  inviteOptionCopy: {
+    flex: 1,
+  },
+  inviteInstallOption: {
+    backgroundColor: colors.primaryStrong,
+  },
+  inviteInstallOptionPressed: {
+    backgroundColor: colors.primaryPressed,
+  },
+  inviteProfileOption: {
+    backgroundColor: colors.surfaceRaised,
+    borderColor: colors.primary,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  inviteProfileOptionPressed: {
+    backgroundColor: colors.accentSubtle,
+  },
+  inviteOptionDisabled: {
+    opacity: 0.48,
+  },
+  inviteInstallOptionTitle: {
+    color: colors.onAccent,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  inviteProfileOptionTitle: {
+    color: colors.primary,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  inviteInstallOptionDescription: {
+    color: colors.onAccentMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  inviteProfileOptionDescription: {
+    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
   },
   callActions: {
     flexDirection: 'row',

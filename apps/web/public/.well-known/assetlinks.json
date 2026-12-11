@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "arachat.messenger",
+      "sha256_cert_fingerprints": [
+        "DF:E8:A7:37:DB:9C:29:37:7E:7F:38:62:C2:7C:28:5A:A7:95:48:F2:C9:B5:F8:2E:DF:E4:74:28:C9:4A:02:13"
+      ]
+    }
+  }
+]

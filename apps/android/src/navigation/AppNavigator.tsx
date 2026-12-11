@@ -25,6 +25,7 @@ import { SupportTicketsScreen } from '../features/support/screens/SupportTickets
 import { AppUpdateScreen } from '../features/settings/screens/AppUpdateScreen';
 import { MobilePushNavigationHandler } from '../features/notifications/MobilePushNavigationHandler';
 import { useTheme } from '../theme/ThemeProvider';
+import { appLinking } from './linking';
 import { MainTabs, type MainTabParamList } from './MainTabs';
 
 export type RootStackParamList = {
@@ -69,6 +70,7 @@ export function AppNavigator() {
   return (
     <>
       <NavigationContainer
+        linking={appLinking}
         onReady={() => setIsNavigationReady(true)}
         ref={navigationRef}
         theme={navigationTheme}

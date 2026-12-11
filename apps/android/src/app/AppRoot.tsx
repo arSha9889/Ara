@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
 import { useSession } from '../features/auth/session/useSession';
 import { CallOverlay } from '../features/calls/CallOverlay';
 import { DirectCallProvider } from '../features/calls/DirectCallProvider';
 import { AppUpdateProvider } from '../features/settings/AppUpdateProvider';
 import { AppNavigator } from '../navigation/AppNavigator';
+import { savePendingProfileLink } from '../navigation/pendingProfileLink';
 import { LegalAcceptanceScreen } from '../features/auth/screens/LegalAcceptanceScreen';
 import { PasswordRecoveryScreen } from '../features/auth/screens/PasswordRecoveryScreen';
 import { RegisterScreen } from '../features/auth/screens/RegisterScreen';
@@ -24,6 +25,40 @@ export function AppRoot() {
   const { isLoading: isThemeLoading } = useTheme();
   const [screen, setScreen] = useState<'signIn' | 'registrationSetup' | 'register' | 'recovery'>('signIn');
   const [registrationCountry, setRegistrationCountry] = useState<RegistrationCountry | null>(null);
+  const [isInitialProfileLinkResolved, setIsInitialProfileLinkResolved] = useState(false);
+  const shouldSaveProfileLinks = status !== 'signedIn' || !session?.user.legalDocumentsCurrent;
+
+  useEffect(() => {
+    let active = true;
+    Linking.getInitialURL()
+      .then(url => {
+        if (active) {
+          savePendingProfileLink(url);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) {
+          setIsInitialProfileLinkResolved(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shouldSaveProfileLinks) {
+      return;
+    }
+
+    const subscription = Linking.addEventListener('url', ({ url }) => savePendingProfileLink(url));
+
+    return () => {
+      subscription.remove();
+    };
+  }, [shouldSaveProfileLinks]);
 
   function returnToSignIn(): void {
     setRegistrationCountry(null);
@@ -35,7 +70,7 @@ export function AppRoot() {
     setScreen('registrationSetup');
   }
 
-  if (status === 'loading' || isI18nLoading || isThemeLoading) {
+  if (status === 'loading' || isI18nLoading || isThemeLoading || !isInitialProfileLinkResolved) {
     return <BootScreen />;
   }
 

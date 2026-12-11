@@ -13,6 +13,7 @@ class AppConfigPackage : BaseReactPackage() {
       ClipboardModule.NAME -> ClipboardModule(reactContext)
       CallAudioModule.NAME -> CallAudioModule(reactContext)
       CallForegroundModule.NAME -> CallForegroundModule(reactContext)
+      ContactsModule.NAME -> ContactsModule(reactContext)
       MediaModule.NAME -> MediaModule(reactContext)
       NetworkModule.NAME -> NetworkModule(reactContext)
       PushModule.NAME -> PushModule(reactContext)
@@ -53,6 +54,15 @@ class AppConfigPackage : BaseReactPackage() {
           ReactModuleInfo(
             name = CallForegroundModule.NAME,
             className = CallForegroundModule::class.java.name,
+            canOverrideExistingModule = false,
+            needsEagerInit = false,
+            isCxxModule = false,
+            isTurboModule = false,
+          ),
+        ContactsModule.NAME to
+          ReactModuleInfo(
+            name = ContactsModule.NAME,
+            className = ContactsModule::class.java.name,
             canOverrideExistingModule = false,
             needsEagerInit = false,
             isCxxModule = false,

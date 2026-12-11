@@ -36,6 +36,14 @@ server {
     add_header Cache-Control "no-cache, must-revalidate";
   }
 
+  # Android verifies this exact public JSON document before opening profile links
+  # in AraChat instead of the browser.
+  location = /.well-known/assetlinks.json {
+    try_files $uri =404;
+    default_type application/json;
+    add_header Cache-Control "no-cache, must-revalidate";
+  }
+
   # Desktop installers are published only after a tested release candidate is
   # copied to the host-managed, read-only downloads volume.
   location /downloads/ {

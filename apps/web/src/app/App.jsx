@@ -10,6 +10,7 @@ function lazyPage(load, exportName) {
 }
 
 const DownloadPage = lazyPage(() => import('../features/onboarding/pages/DownloadPage.jsx'), 'DownloadPage');
+const PublicProfilePage = lazyPage(() => import('../features/onboarding/pages/PublicProfilePage.jsx'), 'PublicProfilePage');
 const NewsPage = lazyPage(() => import('../features/onboarding/pages/NewsPage.jsx'), 'NewsPage');
 const NewsArticlePage = lazyPage(() => import('../features/onboarding/pages/NewsArticlePage.jsx'), 'NewsArticlePage');
 const PrivacyPolicyPage = lazyPage(() => import('../features/legal/pages/PrivacyPolicyPage.jsx'), 'PrivacyPolicyPage');
@@ -42,6 +43,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/download" element={<DownloadPage />} />
+        <Route path="/u/:username" element={<PublicProfilePage />} />
         <Route path="/news" element={<NewsPage />} />
         <Route path="/news/:slug" element={<NewsArticlePage />} />
         <Route path="/subscription" element={<SubscriptionPreviewPage />} />

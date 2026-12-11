@@ -1,3 +1,4 @@
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -42,6 +43,23 @@ class PublicUserOut(BaseModel):
     nexus_id: str
     is_official: bool = False
     profile: PublicUserProfileOut | None
+
+
+class PhoneContactMatchInput(BaseModel):
+    contact_id: str = Field(min_length=1, max_length=128)
+    phone_numbers: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        min_length=1,
+        max_length=16,
+    )
+
+
+class PhoneContactMatchRequest(BaseModel):
+    contacts: list[PhoneContactMatchInput] = Field(min_length=1, max_length=200)
+
+
+class PhoneContactMatchOut(BaseModel):
+    contact_id: str
+    user: PublicUserOut
 
 
 class ProfileUpdateRequest(BaseModel):

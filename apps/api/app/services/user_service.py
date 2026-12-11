@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.domain.nexus_id import is_valid_nexus_id
 from app.domain.validators import is_valid_display_name, is_valid_username, normalize_display_name
 from app.models.users import User, UserProfile
-from app.schemas.users import ProfileUpdateRequest, PublicUserOut, PublicUserProfileOut
+from app.schemas.users import PhoneContactMatchInput, PhoneContactMatchOut, ProfileUpdateRequest, PublicUserOut, PublicUserProfileOut
 from app.services.auth_service import AuthError, get_user_with_profile, to_user_out
 from app.services.phone_verification_service import PhoneVerificationError, normalize_phone
 from app.services.safety_service import is_user_interaction_blocked
@@ -146,6 +146,59 @@ async def search_users(session: AsyncSession, query: str, current_user_id=None):
     ]
 
 
+async def match_phone_contacts(
+    session: AsyncSession,
+    user_id,
+    contacts: list[PhoneContactMatchInput],
+    registration_country: str | None,
+) -> list[PhoneContactMatchOut]:
+    contact_ids_by_phone: dict[str, list[str]] = {}
+
+    for contact in contacts:
+        for phone in contact.phone_numbers:
+            for normalized_phone in _phone_match_candidates(phone, registration_country):
+                contact_ids = contact_ids_by_phone.setdefault(normalized_phone, [])
+                if contact.contact_id not in contact_ids:
+                    contact_ids.append(contact.contact_id)
+
+    if not contact_ids_by_phone:
+        return []
+
+    result = await session.execute(
+        select(User)
+        .join(UserProfile)
+        .where(
+            User.deleted_at.is_(None),
+            User.status == 'active',
+            User.id != user_id,
+            UserProfile.phone_public.is_(True),
+            UserProfile.optional_phone.in_(contact_ids_by_phone),
+        )
+    )
+    users = result.scalars().all()
+    matches: list[PhoneContactMatchOut] = []
+    seen_matches: set[tuple[str, object]] = set()
+
+    for user in users:
+        profile = await session.get(UserProfile, user.id)
+        if not profile or not profile.optional_phone:
+            continue
+        if await is_user_interaction_blocked(session, user_id, user.id):
+            continue
+        set_committed_value(user, 'profile', profile)
+        for contact_id in contact_ids_by_phone.get(profile.optional_phone, []):
+            match_key = (contact_id, user.id)
+            if match_key in seen_matches:
+                continue
+            seen_matches.add(match_key)
+            matches.append(PhoneContactMatchOut(
+                contact_id=contact_id,
+                user=_phone_contact_match_user(user),
+            ))
+
+    return matches
+
+
 async def find_public_user(session: AsyncSession, identifier: str, current_user_id=None):
     if is_valid_nexus_id(identifier):
         statement = select(User).where(User.nexus_id == identifier, User.deleted_at.is_(None))
@@ -179,6 +232,26 @@ def to_public_user_out(user: User) -> PublicUserOut:
     )
 
 
+def _phone_contact_match_user(user: User) -> PublicUserOut:
+    public_user = to_public_user_out(user)
+
+    if not public_user.profile:
+        return public_user
+
+    return PublicUserOut(
+        id=public_user.id,
+        nexus_id=public_user.nexus_id,
+        is_official=public_user.is_official,
+        profile=PublicUserProfileOut(
+            display_name=public_user.profile.display_name,
+            username=public_user.profile.username,
+            avatar_type=public_user.profile.avatar_type,
+            avatar_ref=public_user.profile.avatar_ref,
+            optional_phone=None,
+        ),
+    )
+
+
 def _configured_admin_phone() -> str | None:
     if settings.admin_email.strip() or not settings.admin_phone.strip():
         return None
@@ -186,3 +259,15 @@ def _configured_admin_phone() -> str | None:
         return normalize_phone(settings.admin_phone)
     except PhoneVerificationError:
         return None
+
+
+def _phone_match_candidates(value: str, registration_country: str | None) -> set[str]:
+    candidates: set[str] = set()
+
+    for country in (None, registration_country):
+        try:
+            candidates.add(normalize_phone(value, country))
+        except PhoneVerificationError:
+            continue
+
+    return candidates

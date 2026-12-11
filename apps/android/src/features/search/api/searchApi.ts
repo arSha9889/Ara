@@ -14,6 +14,18 @@ export interface PublicUser {
   profile: PublicUserProfile | null;
 }
 
+export interface PhoneContactMatchInput {
+  contactId: string;
+  phoneNumbers: string[];
+}
+
+export interface PhoneContactMatch {
+  contact_id: string;
+  user: PublicUser;
+}
+
+export const phoneContactMatchBatchSize = 200;
+
 export function normalizeUserSearchQuery(query: string): string {
   return query.trim().replace(/^@/, '');
 }
@@ -24,4 +36,22 @@ export function searchPublicUsers(query: string): Promise<PublicUser[]> {
   return apiClient.request<PublicUser[]>(
     `/api/users/search?query=${encodeURIComponent(normalizedQuery)}`,
   );
+}
+
+export function getPublicUser(identifier: string): Promise<PublicUser> {
+  const normalizedIdentifier = normalizeUserSearchQuery(identifier);
+
+  return apiClient.request<PublicUser>(`/api/users/${encodeURIComponent(normalizedIdentifier)}`);
+}
+
+export function matchPhoneContacts(contacts: PhoneContactMatchInput[]): Promise<PhoneContactMatch[]> {
+  return apiClient.request<PhoneContactMatch[]>('/api/users/contacts/match', {
+    method: 'POST',
+    body: {
+      contacts: contacts.map(contact => ({
+        contact_id: contact.contactId,
+        phone_numbers: contact.phoneNumbers,
+      })),
+    },
+  });
 }

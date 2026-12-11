@@ -6,6 +6,7 @@ import pytest
 from app.domain.registration_proof import create_registration_proof, verify_registration_proof
 from app.domain.tokens import create_access_token, decode_access_token
 from app.models.verification import EmailVerification, PhoneVerification
+from app.schemas.users import PhoneContactMatchInput
 from app.schemas.auth import PhoneVerificationStartRequest, RegisterCompleteRequest
 from app.schemas.chats import DirectChatCreateRequest
 from app.services.phone_verification_service import (
@@ -88,6 +89,86 @@ async def test_public_user_search_returns_arachat_id_and_matches_display_name(an
             assert results[0].nexus_id == '1234567890123456'
             assert results[0].profile is not None
             assert results[0].profile.display_name == 'Mira Orlova'
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_phone_contact_matching_returns_only_public_unblocked_accounts(anyio_backend) -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app import models  # noqa: F401
+    from app.db.base import Base
+    from app.models.safety import UserBlock
+    from app.models.users import User, UserProfile
+    from app.services.user_service import match_phone_contacts
+
+    if anyio_backend != 'asyncio':
+        pytest.skip('asyncio only')
+    pytest.importorskip('aiosqlite')
+
+    engine = create_async_engine('sqlite+aiosqlite:///:memory:')
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+    try:
+        async with session_factory() as session:
+            current_user = User(id=uuid4(), nexus_id='1111111111111111', status='active')
+            public_user = User(id=uuid4(), nexus_id='2222222222222222', status='active')
+            private_user = User(id=uuid4(), nexus_id='3333333333333333', status='active')
+            blocked_user = User(id=uuid4(), nexus_id='4444444444444444', status='active')
+            session.add_all([
+                current_user,
+                public_user,
+                private_user,
+                blocked_user,
+                UserProfile(
+                    user_id=current_user.id,
+                    display_name='Current User',
+                    username='currentuser',
+                    registration_country='RU',
+                ),
+                UserProfile(
+                    user_id=public_user.id,
+                    display_name='Public User',
+                    username='publicuser',
+                    optional_phone='+79991234567',
+                    phone_public=True,
+                ),
+                UserProfile(
+                    user_id=private_user.id,
+                    display_name='Private User',
+                    username='privateuser',
+                    optional_phone='+79991234568',
+                    phone_public=False,
+                ),
+                UserProfile(
+                    user_id=blocked_user.id,
+                    display_name='Blocked User',
+                    username='blockeduser',
+                    optional_phone='+79991234569',
+                    phone_public=True,
+                ),
+                UserBlock(blocker_user_id=current_user.id, blocked_user_id=blocked_user.id),
+            ])
+            await session.commit()
+
+            matches = await match_phone_contacts(
+                session,
+                current_user.id,
+                [
+                    PhoneContactMatchInput(contact_id='public-contact', phone_numbers=['999 123-45-67']),
+                    PhoneContactMatchInput(contact_id='private-contact', phone_numbers=['+7 999 123 45 68']),
+                    PhoneContactMatchInput(contact_id='blocked-contact', phone_numbers=['+7 999 123 45 69']),
+                ],
+                'RU',
+            )
+
+            assert [(match.contact_id, match.user.id) for match in matches] == [
+                ('public-contact', public_user.id),
+            ]
+            assert matches[0].user.profile and matches[0].user.profile.optional_phone is None
     finally:
         await engine.dispose()
 

@@ -1,6 +1,7 @@
 package arachat.messenger
 
 import android.content.pm.PackageInstaller
+import android.os.Build
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.Promise
@@ -28,19 +29,33 @@ class AppConfigModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
 
   private fun installSource(): Map<String, Any> {
     return try {
-      val sourceInfo = reactApplicationContext.packageManager
-        .getInstallSourceInfo(reactApplicationContext.packageName)
-      val installSource = mutableMapOf<String, Any>(
-        "packageSource" to sourceInfo.packageSource,
-        "isFileInstall" to (
-          sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE ||
-            sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
-          ),
-      )
-      sourceInfo.installingPackageName
-        ?.takeIf { it.isNotBlank() }
-        ?.let { installSource["installerPackageName"] = it }
-      installSource
+      val packageManager = reactApplicationContext.packageManager
+      val packageName = reactApplicationContext.packageName
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val sourceInfo = packageManager.getInstallSourceInfo(packageName)
+        mutableMapOf<String, Any>(
+          "packageSource" to sourceInfo.packageSource,
+          "isFileInstall" to (
+            sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE ||
+              sourceInfo.packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
+            ),
+        ).apply {
+          sourceInfo.installingPackageName
+            ?.takeIf { it.isNotBlank() }
+            ?.let { put("installerPackageName", it) }
+        }
+      } else {
+        val installerPackageName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          packageManager.getInstallSourceInfo(packageName).installingPackageName
+        } else {
+          @Suppress("DEPRECATION")
+          packageManager.getInstallerPackageName(packageName)
+        }
+        installerPackageName
+          ?.takeIf { it.isNotBlank() }
+          ?.let { mapOf("installerPackageName" to it) }
+          ?: emptyMap()
+      }
     } catch (_: Exception) {
       emptyMap()
     }

@@ -5,10 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies.auth import get_current_user
 from app.db.session import get_db_session
-from app.schemas.users import ProfileUpdateRequest, PublicUserOut, UserOut, UsernameCheckRequest, UsernameCheckResponse, UsernameUpdateRequest
+from app.schemas.users import PhoneContactMatchOut, PhoneContactMatchRequest, ProfileUpdateRequest, PublicUserOut, UserOut, UsernameCheckRequest, UsernameCheckResponse, UsernameUpdateRequest
 from app.api.routes._responses import domain_error_response
 from app.services.auth_service import AuthError
-from app.services.user_service import find_public_user, get_current_user_out, is_username_available, search_users, update_profile, update_username
+from app.services.user_service import find_public_user, get_current_user_out, is_username_available, match_phone_contacts, search_users, update_profile, update_username
 
 router = APIRouter()
 
@@ -40,6 +40,20 @@ async def search(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> list[PublicUserOut]:
     return await search_users(session, query, current_user.id)
+
+
+@router.post('/contacts/match')
+async def match_contacts(
+    request: PhoneContactMatchRequest,
+    current_user: Annotated[UserOut, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[PhoneContactMatchOut]:
+    return await match_phone_contacts(
+        session,
+        current_user.id,
+        request.contacts,
+        current_user.profile.registration_country if current_user.profile else None,
+    )
 
 
 @router.get('/{nexus_id_or_username}')

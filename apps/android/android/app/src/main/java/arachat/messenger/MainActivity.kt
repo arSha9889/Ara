@@ -3,6 +3,7 @@ package arachat.messenger
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import com.facebook.react.ReactActivity
@@ -11,6 +12,8 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 import java.lang.ref.WeakReference
 
 class MainActivity : ReactActivity() {
+  private var isVideoCallPictureInPictureEnabled = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     activeInstance = WeakReference(this)
@@ -35,6 +38,17 @@ class MainActivity : ReactActivity() {
     super.onDestroy()
   }
 
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+        isVideoCallPictureInPictureEnabled &&
+        !isInPictureInPictureMode
+    ) {
+      enterPictureInPictureMode(pictureInPictureParams())
+    }
+  }
+
   override fun onPictureInPictureModeChanged(
     isInPictureInPictureMode: Boolean,
     newConfig: Configuration,
@@ -44,13 +58,21 @@ class MainActivity : ReactActivity() {
   }
 
   private fun setVideoCallPictureInPictureEnabled(enabled: Boolean) {
-    setPictureInPictureParams(
-      PictureInPictureParams.Builder()
-        .setAspectRatio(Rational(16, 9))
-        .setAutoEnterEnabled(enabled)
-        .build(),
-    )
+    isVideoCallPictureInPictureEnabled = enabled
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      setPictureInPictureParams(
+        PictureInPictureParams.Builder()
+          .setAspectRatio(Rational(16, 9))
+          .setAutoEnterEnabled(enabled)
+          .build(),
+      )
+    }
   }
+
+  private fun pictureInPictureParams(): PictureInPictureParams =
+    PictureInPictureParams.Builder()
+      .setAspectRatio(Rational(16, 9))
+      .build()
 
   /**
    * Returns the name of the main component registered from JavaScript. This is used to schedule

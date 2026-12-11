@@ -187,6 +187,17 @@ export const dictionaries = {
        heroText: 'AraChat соединяет личные разговоры, голосовые и моменты, которыми хочется поделиться. Спокойно, живо и в своём ритме.',
        heroSecondary: 'Посмотреть историю',
        heroNote: 'AraChat ID помогает найти человека, а номер остаётся по желанию.',
+       newYearKicker: 'Новый год вместе',
+       newYearTitle: 'С наступающим Новым годом!',
+       newYearText: 'Пусть 2027 год принесёт больше тёплых разговоров, близости и добрых новостей.',
+       newYearCompleteTitle: 'С Новым 2027 годом!',
+       newYearCompleteText: 'Пусть в новом году важные люди всегда будут рядом — в разговоре, голосе и мыслях.',
+       newYearCountdownLabel: 'До Нового года осталось',
+       newYearDate: '1 января 2027 года, 00:00',
+       newYearDays: 'Дни',
+       newYearHours: 'Часы',
+       newYearMinutes: 'Минуты',
+       newYearSeconds: 'Секунды',
        worldSignalAria: 'Символическая сцена: сигнал, созданный в России, соединяет абстрактное созвездие людей. Сцена не показывает реальные маршруты сообщений или местоположение пользователей.',
        worldSignalSource: 'Создано в России',
        sceneOnline: 'в сети',
@@ -1013,6 +1024,17 @@ export const dictionaries = {
        heroText: 'AraChat brings together personal chats, voice notes, and the moments you want to share. Calmly, vividly, and at your own pace.',
        heroSecondary: 'See the story',
        heroNote: 'AraChat ID helps people find one another, while a phone number stays optional.',
+       newYearKicker: 'New Year together',
+       newYearTitle: 'Happy upcoming New Year!',
+       newYearText: 'May 2027 bring more warm conversations, closeness, and good news.',
+       newYearCompleteTitle: 'Happy New Year 2027!',
+       newYearCompleteText: 'May the people who matter always feel close — in conversation, voice, and thought.',
+       newYearCountdownLabel: 'Time until New Year',
+       newYearDate: 'January 1, 2027, 12:00 AM',
+       newYearDays: 'Days',
+       newYearHours: 'Hours',
+       newYearMinutes: 'Minutes',
+       newYearSeconds: 'Seconds',
        worldSignalAria: 'A symbolic scene: a signal built in Russia connects an abstract constellation of people. It does not show real message routes or user locations.',
        worldSignalSource: 'Built in Russia',
        sceneOnline: 'online',
@@ -4087,6 +4109,37 @@ const finalActiveLocaleOverrides = {
 for (const [language, overrides] of Object.entries(finalActiveLocaleOverrides)) {
   dictionaries[language] = mergeDictionary(dictionaries[language], overrides);
 }
+
+Object.assign(dictionaries.ru, {
+  profileShare: {
+    eyebrow: 'Профиль AraChat',
+    description: 'Установите AraChat, чтобы открыть этот профиль и начать общение.',
+    unavailableTitle: 'Профиль недоступен',
+    unavailableText: 'Проверьте ссылку или откройте AraChat, чтобы найти нужный профиль.',
+    downloadAction: 'Установить AraChat',
+    openHint: 'После установки эта ссылка откроет профиль прямо в приложении.',
+  },
+});
+Object.assign(dictionaries.en, {
+  profileShare: {
+    eyebrow: 'AraChat profile',
+    description: 'Install AraChat to open this profile and start a conversation.',
+    unavailableTitle: 'Profile unavailable',
+    unavailableText: 'Check the link or open AraChat to find the profile.',
+    downloadAction: 'Install AraChat',
+    openHint: 'After installation, this link will open the profile directly in the app.',
+  },
+});
+Object.assign(dictionaries.kk, {
+  profileShare: {
+    eyebrow: 'AraChat профилі',
+    description: 'Осы профильді ашып, сөйлесуді бастау үшін AraChat-ты орнатыңыз.',
+    unavailableTitle: 'Профиль қолжетімсіз',
+    unavailableText: 'Сілтемені тексеріңіз немесе профильді табу үшін AraChat-ты ашыңыз.',
+    downloadAction: 'AraChat-ты орнату',
+    openHint: 'Орнатудан кейін бұл сілтеме профильді қолданбада тікелей ашады.',
+  },
+});
 
 function transliterateUzbekToCyrillic(value) {
   if (typeof value !== 'string') return value;

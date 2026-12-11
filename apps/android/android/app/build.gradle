@@ -126,8 +126,8 @@ android {
         applicationId = "arachat.messenger"
         minSdk = rootProject.ext.minSdkVersion
         targetSdk = rootProject.ext.targetSdkVersion
-        versionCode = 6
-        versionName = "1.0.1"
+        versionCode = 10
+        versionName = "1.1"
         buildConfigField "String", "API_BASE_URL", "\"${escapedApiBaseUrl}\""
         buildConfigField "String", "RUSTORE_PUSH_PROJECT_ID", "\"${escapedRustorePushProjectId}\""
     }
@@ -135,14 +135,14 @@ android {
     productFlavors {
         direct {
             dimension = "distribution"
-            versionCode = 9
-            versionName = "1.0.3"
+            versionCode = 10
+            versionName = "1.1"
             buildConfigField "String", "DISTRIBUTION_CHANNEL", '"direct"'
         }
         rustore {
             dimension = "distribution"
-            versionCode = 9
-            versionName = "1.0.1"
+            versionCode = 10
+            versionName = "1.1"
             buildConfigField "String", "DISTRIBUTION_CHANNEL", '"rustore"'
         }
     }
