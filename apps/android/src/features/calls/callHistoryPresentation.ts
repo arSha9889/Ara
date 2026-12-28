@@ -1,4 +1,5 @@
 import type { TranslationKey } from '../../localization/messages';
+import { localeForLanguage, type AppLanguage } from '../../localization/language';
 
 import type { CallHistoryItem, CallHistoryOutcome } from './api/callApi';
 import { formatCallDuration } from './callPresentation';
@@ -9,7 +10,7 @@ export type CallHistoryListItem =
 
 export function groupCallHistory(
   history: CallHistoryItem[],
-  language: 'ru' | 'en',
+  language: AppLanguage,
   t: (key: TranslationKey) => string,
 ): CallHistoryListItem[] {
   const groups = new Map<string, CallHistoryItem[]>();
@@ -72,7 +73,7 @@ function localDateKey(value: string): string {
   return [date.getFullYear(), date.getMonth(), date.getDate()].join('-');
 }
 
-function formatDayHeader(value: string, language: 'ru' | 'en', t: (key: TranslationKey) => string): string {
+function formatDayHeader(value: string, language: AppLanguage, t: (key: TranslationKey) => string): string {
   const [year, month, day] = value.split('-').map(Number);
   const date = new Date(year, month, day);
   if (Number.isNaN(date.getTime())) {
@@ -89,7 +90,7 @@ function formatDayHeader(value: string, language: 'ru' | 'en', t: (key: Translat
     return t('callsYesterday');
   }
 
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return new Intl.DateTimeFormat(localeForLanguage(language), {
     day: 'numeric',
     month: 'long',
     year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',

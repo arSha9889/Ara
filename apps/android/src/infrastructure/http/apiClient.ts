@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '../../config/runtimeConfig';
+import { isAppLanguage } from '../../localization/language';
 import {
   sessionStore,
   type AuthSession,
@@ -110,10 +111,7 @@ function sessionUser(value: unknown, fallback: SessionUser): SessionUser {
       typeof user.profile?.phone_public === 'boolean'
         ? user.profile.phone_public
         : fallback.phonePublic,
-    language:
-      user.profile?.language === 'ru' || user.profile?.language === 'en'
-        ? user.profile.language
-        : fallback.language,
+    language: isAppLanguage(user.profile?.language) ? user.profile.language : fallback.language,
   };
 }
 

@@ -9,7 +9,8 @@ import { sessionStore } from '../../../infrastructure/storage/sessionStore';
 import { clearPrivateChatMediaCache } from '../../chats/media/mediaClient';
 import { useI18n } from '../../../localization/I18nProvider';
 import { LanguageSwitcher } from '../../../localization/LanguageSwitcher';
-import { spacing, type AppColors, type ThemePreference } from '../../../theme/theme';
+import type { AppLanguage } from '../../../localization/language';
+import { spacing, type AppColors, type ThemePalette, type ThemePreference } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
 import { AppScreen } from '../../../ui/AppScreen';
 import { Icon } from '../../../ui/Icon';
@@ -26,7 +27,7 @@ export function SettingsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { status: mobilePushStatus } = useMobilePush();
   const { isUpdateAvailable, release } = useAppUpdate();
-  const { colors, preference, setPreference, sharedStyles } = useTheme();
+  const { colors, palette, preference, setPalette, setPreference, sharedStyles } = useTheme();
   const styles = useThemedStyles(createStyles);
   const [languageNotice, setLanguageNotice] = useState('');
 
@@ -38,7 +39,7 @@ export function SettingsScreen() {
     }
   }
 
-  async function handleLanguageChange(nextLanguage: 'ru' | 'en'): Promise<void> {
+  async function handleLanguageChange(nextLanguage: AppLanguage): Promise<void> {
     setLanguageNotice('');
     await setLanguage(nextLanguage);
 
@@ -245,6 +246,32 @@ export function SettingsScreen() {
                 accessibilityState={{ selected }}
                 key={option}
                 onPress={() => { setPreference(option).catch(() => undefined); }}
+                style={({ pressed }) => [styles.themeOption, selected && styles.themeOptionSelected, pressed && styles.navigationRowPressed]}
+              >
+                <Text style={[styles.themeOptionLabel, selected && styles.themeOptionLabelSelected]}>{t(labelKey[option])}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={[sharedStyles.elevatedCard, styles.section]}>
+        <Text style={styles.sectionTitle}>{t('colorPalette')}</Text>
+        <Text style={styles.rowDescription}>{t('colorPaletteDescription')}</Text>
+        <View accessibilityRole="radiogroup" style={styles.themeOptions}>
+          {(['green', 'newYear'] as const).map(option => {
+            const selected = palette === option;
+            const labelKey: Record<ThemePalette, 'paletteGreen' | 'paletteNewYear'> = {
+              green: 'paletteGreen',
+              newYear: 'paletteNewYear',
+            };
+            return (
+              <Pressable
+                accessibilityLabel={t(labelKey[option])}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                key={option}
+                onPress={() => { setPalette(option).catch(() => undefined); }}
                 style={({ pressed }) => [styles.themeOption, selected && styles.themeOptionSelected, pressed && styles.navigationRowPressed]}
               >
                 <Text style={[styles.themeOptionLabel, selected && styles.themeOptionLabelSelected]}>{t(labelKey[option])}</Text>

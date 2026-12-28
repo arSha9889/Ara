@@ -9,7 +9,7 @@ import { AppScreen } from '../../../ui/AppScreen';
 import { HaloMark } from '../../../ui/HaloMark';
 
 interface AuthLayoutProps extends PropsWithChildren {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description: string;
 }
@@ -35,7 +35,7 @@ export function AuthLayout({ eyebrow, title, description, children }: AuthLayout
         </View>
 
         <View style={[sharedStyles.elevatedCard, styles.card]}>
-          <Text style={sharedStyles.eyebrow}>{eyebrow}</Text>
+          {eyebrow ? <Text style={sharedStyles.eyebrow}>{eyebrow}</Text> : null}
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.description}>{description}</Text>
           {children}
@@ -99,7 +99,7 @@ function createAuthStyles(colors: AppColors) {
   secondaryActionLabel: {
     color: colors.primary,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   link: {
     alignSelf: 'center',
@@ -139,9 +139,9 @@ function createStyles(colors: AppColors) {
   },
   brand: {
     color: colors.text,
-    fontSize: 32,
-    fontWeight: '700',
-    letterSpacing: -0.8,
+    fontSize: 30,
+    fontWeight: '600',
+    letterSpacing: -0.4,
     marginTop: spacing.md,
   },
   tagline: {
@@ -158,7 +158,7 @@ function createStyles(colors: AppColors) {
   title: {
     color: colors.text,
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: '600',
     marginTop: spacing.sm,
   },
   description: {

@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -26,8 +27,7 @@ class CallForegroundService : Service() {
       this,
       NOTIFICATION_ID,
       buildNotification(callType, peerName),
-      ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-        if (callType == CALL_TYPE_VIDEO) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0,
+      foregroundServiceType(callType),
     )
     return START_NOT_STICKY
   }
@@ -72,6 +72,14 @@ class CallForegroundService : Service() {
       },
     )
   }
+
+  private fun foregroundServiceType(callType: String): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+        if (callType == CALL_TYPE_VIDEO) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+    } else {
+      0
+    }
 
   companion object {
     const val CALL_TYPE_AUDIO = "audio"

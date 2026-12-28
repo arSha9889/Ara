@@ -1,9 +1,11 @@
 import type { Chat, ChatPreviewMessage, GroupRole } from './api/chatApi';
+import { localeForLanguage, type AppLanguage } from '../../localization/language';
 
 export interface AttachmentPresentationCopy {
   attachment: string;
   file: string;
   photo: string;
+  sticker: string;
   video: string;
   videoNote: string;
   voice: string;
@@ -189,6 +191,8 @@ export function attachmentLabel(type: string, copy: AttachmentPresentationCopy):
       return copy.videoNote;
     case 'file':
       return copy.file;
+    case 'sticker':
+      return copy.sticker;
     default:
       return copy.attachment;
   }
@@ -216,14 +220,14 @@ export function chatPreview(
   return `${prefix}${content}`;
 }
 
-export function formatConversationTime(value: string, language: 'ru' | 'en'): string {
+export function formatConversationTime(value: string, language: AppLanguage): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return '';
   }
 
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return new Intl.DateTimeFormat(localeForLanguage(language), {
     hour: '2-digit',
     minute: '2-digit',
   }).format(date);
@@ -244,7 +248,7 @@ export function isNewMessageDay(
 
 export function formatMessageDayLabel(
   value: string,
-  language: 'ru' | 'en',
+  language: AppLanguage,
   copy: MessageDatePresentationCopy,
   now = new Date(),
 ): string {
@@ -262,7 +266,7 @@ export function formatMessageDayLabel(
     return copy.yesterday;
   }
 
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return new Intl.DateTimeFormat(localeForLanguage(language), {
     day: 'numeric',
     month: 'long',
     year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',

@@ -31,6 +31,7 @@ import {
   getMessages,
   markMessagesRead,
   sendMediaMessage,
+  sendStickerMessage,
   sendTextMessage,
   togglePinMessage,
   toggleMessageReaction,
@@ -83,11 +84,13 @@ import { AraGlassSurface } from '../../../ui/AraGlassSurface';
 import { AppScreen } from '../../../ui/AppScreen';
 import { ChatAvatar } from '../components/ChatAvatar';
 import { ChatDateSeparator } from '../components/ChatDateSeparator';
+import { StickerPicker } from '../components/StickerPicker';
 import { EmptyState } from '../../../ui/EmptyState';
 import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';
 import { ReportUserSheet } from '../../safety/components/ReportUserSheet';
 import { blockUser } from '../../safety/api/safetyApi';
+import { stickerById, stickerName } from '../stickers';
 
 export interface ChatRouteParams {
   chatId: string;
@@ -113,6 +116,18 @@ interface PeerPresence {
 interface PhotoViewerState {
   name: string;
   uri: string;
+}
+
+function messagePreview(
+  message: Pick<ChatPreviewMessage, 'payload' | 'type'>,
+  copy: AttachmentPresentationCopy,
+  t: (key: TranslationKey) => string,
+): string {
+  if (message.type === 'sticker') {
+    return stickerName(message.payload, t);
+  }
+
+  return message.payload || attachmentLabel(message.type, copy);
 }
 
 export function ChatScreen({ navigation, route }: Props) {
@@ -150,6 +165,7 @@ export function ChatScreen({ navigation, route }: Props) {
   const [isSending, setIsSending] = useState(false);
   const [isPickingAttachment, setIsPickingAttachment] = useState(false);
   const [isAttachmentPickerVisible, setIsAttachmentPickerVisible] = useState(false);
+  const [isStickerPickerVisible, setIsStickerPickerVisible] = useState(false);
   const [isRecordingPickerVisible, setIsRecordingPickerVisible] = useState(false);
   const [isMediaLibraryVisible, setIsMediaLibraryVisible] = useState(false);
   const [isMediaLibraryLoading, setIsMediaLibraryLoading] = useState(false);
@@ -191,6 +207,7 @@ export function ChatScreen({ navigation, route }: Props) {
     attachment: t('chatsAttachment'),
     file: t('chatFile'),
     photo: t('chatPhoto'),
+    sticker: t('chatSticker'),
     video: t('chatVideo'),
     videoNote: t('chatVideoNote'),
     voice: t('chatVoice'),
@@ -810,6 +827,35 @@ export function ChatScreen({ navigation, route }: Props) {
     }
   }
 
+  async function handleStickerSelect(stickerId: string): Promise<boolean> {
+    if (isSending || selectedAttachment) {
+      return false;
+    }
+
+    setError('');
+    setIsSending(true);
+    stopTyping();
+    try {
+      const replyToMessageId = replyToMessage?.id;
+      const message = await sendStickerMessage(route.params.chatId, stickerId, {
+        replyToMessageId,
+      });
+      setMessages(current => upsertChatMessage(current, message));
+      setReplyToMessage(current =>
+        current?.id === replyToMessageId ? null : current,
+      );
+      requestAnimationFrame(() =>
+        messageList.current?.scrollToEnd({ animated: true }),
+      );
+      return true;
+    } catch (nextError) {
+      setError(t(authErrorKey(nextError)));
+      return false;
+    } finally {
+      setIsSending(false);
+    }
+  }
+
   async function selectAttachment(
     picker: () => Promise<PickedChatAttachment | null>,
     errorKey: TranslationKey = 'attachmentPickError',
@@ -850,11 +896,18 @@ export function ChatScreen({ navigation, route }: Props) {
     setIsMediaLibraryLoading(true);
     try {
       if (Platform.OS === 'android') {
-        const permissions = await PermissionsAndroid.requestMultiple([
-          PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES,
-          PermissionsAndroid.PERMISSIONS.READ_MEDIA_VIDEO,
-          PermissionsAndroid.PERMISSIONS.READ_MEDIA_VISUAL_USER_SELECTED,
-        ]);
+        const sdkInt = Number(Platform.Version);
+        const permissions = await PermissionsAndroid.requestMultiple(
+          sdkInt < 33
+            ? [PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE]
+            : [
+                PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES,
+                PermissionsAndroid.PERMISSIONS.READ_MEDIA_VIDEO,
+                ...(sdkInt >= 34
+                  ? [PermissionsAndroid.PERMISSIONS.READ_MEDIA_VISUAL_USER_SELECTED]
+                  : []),
+              ],
+        );
         const hasMediaAccess = Object.values(permissions).some(
           value => value === PermissionsAndroid.RESULTS.GRANTED,
         );
@@ -1287,12 +1340,21 @@ export function ChatScreen({ navigation, route }: Props) {
     }
 
     const authorName = item.author?.display_name || item.author?.username || route.params.title;
-    const messageText = item.deleted_at ? t('messageDeleted') : item.payload;
+    const isStickerMessage = !item.deleted_at && item.type === 'sticker';
+    const sticker = isStickerMessage ? stickerById(item.payload) : null;
+    const stickerLabel = isStickerMessage ? stickerName(item.payload, t) : '';
+    const messageText = item.deleted_at
+      ? t('messageDeleted')
+      : isStickerMessage
+        ? ''
+        : item.payload;
     const replyTo = item.reply_to;
     const replyAuthor = replyTo?.sender_id === session?.user.id ? t('youPrefix') : route.params.title;
     const replyText = replyTo?.deleted_at
       ? t('messageDeleted')
-      : replyTo?.payload || attachmentLabel(replyTo?.type ?? '', attachmentCopy);
+      : replyTo
+        ? messagePreview(replyTo, attachmentCopy, t)
+        : attachmentLabel('', attachmentCopy);
     const reactions = item.reactions ?? [];
     const delivery = isOwn ? deliveryPresentation(item.delivery_status, t) : null;
     const isPhoto = !item.deleted_at && item.type === 'photo' && Boolean(item.media_url);
@@ -1302,7 +1364,7 @@ export function ChatScreen({ navigation, route }: Props) {
     const isVideoNote =
       !item.deleted_at && item.type === 'video_note' && Boolean(item.media_url);
     const messageAccessibilityLabel =
-      messageText || attachmentLabel(item.type, attachmentCopy);
+      stickerLabel || messageText || attachmentLabel(item.type, attachmentCopy);
 
     return (
       <View style={[styles.messageRow, isOwn && styles.messageRowOwn]}>
@@ -1327,6 +1389,7 @@ export function ChatScreen({ navigation, route }: Props) {
             style={({ pressed }) => [
               styles.messageBubble,
               isOwn ? styles.messageBubbleOwn : styles.messageBubblePeer,
+              isStickerMessage && styles.messageBubbleSticker,
               highlightedMessageId === item.id && styles.messageBubbleTarget,
               pressed && !item.deleted_at && styles.messageBubblePressed,
             ]}
@@ -1395,6 +1458,12 @@ export function ChatScreen({ navigation, route }: Props) {
                 mimeType={item.media_mime_type}
               />
             ) : null}
+            {sticker ? (
+              <Image accessible={false} source={sticker.image} style={styles.stickerImage} />
+            ) : null}
+            {isStickerMessage && !sticker ? (
+              <Text style={styles.unavailableStickerText}>{stickerLabel}</Text>
+            ) : null}
             {messageText ? (
               <Text
                 style={[
@@ -1413,7 +1482,8 @@ export function ChatScreen({ navigation, route }: Props) {
                 <Text
                   style={[
                     styles.messageMetaText,
-                    isOwn && styles.messageMetaTextOwn,
+                    isOwn && !isStickerMessage && styles.messageMetaTextOwn,
+                    isStickerMessage && styles.messageMetaTextSticker,
                   ]}
                 >
                   {t('messageEdited')}
@@ -1424,7 +1494,9 @@ export function ChatScreen({ navigation, route }: Props) {
                   accessibilityLabel={delivery.label}
                   style={[
                     styles.messageMetaText,
-                    styles.messageMetaTextOwn,
+                    isStickerMessage
+                      ? styles.messageMetaTextSticker
+                      : styles.messageMetaTextOwn,
                     delivery.isRead && styles.messageDeliveryRead,
                   ]}
                 >
@@ -1434,7 +1506,8 @@ export function ChatScreen({ navigation, route }: Props) {
               <Text
                 style={[
                   styles.messageMetaText,
-                  isOwn && styles.messageMetaTextOwn,
+                  isOwn && !isStickerMessage && styles.messageMetaTextOwn,
+                  isStickerMessage && styles.messageMetaTextSticker,
                 ]}
               >
                 {formatConversationTime(item.created_at, language)}
@@ -1616,7 +1689,7 @@ export function ChatScreen({ navigation, route }: Props) {
             accessibilityHint={t('openPinnedMessage')}
             accessibilityLabel={`${t('pinnedMessage')}: ${
               pinnedMessage.sender_id === session?.user.id ? t('youPrefix') : route.params.title
-            }. ${pinnedMessage.payload || attachmentLabel(pinnedMessage.type, attachmentCopy)}`}
+            }. ${messagePreview(pinnedMessage, attachmentCopy, t)}`}
             accessibilityRole="button"
             onPress={() => openMessageTarget(pinnedMessage.id)}
             style={({ pressed }) => [
@@ -1633,7 +1706,7 @@ export function ChatScreen({ navigation, route }: Props) {
                 {t('pinnedMessage')}
               </Text>
               <Text numberOfLines={1} style={styles.pinnedMessageText}>
-                {pinnedMessage.payload || attachmentLabel(pinnedMessage.type, attachmentCopy)}
+                {messagePreview(pinnedMessage, attachmentCopy, t)}
               </Text>
             </View>
           </Pressable>
@@ -1805,7 +1878,7 @@ export function ChatScreen({ navigation, route }: Props) {
                     : route.params.title)}
               </Text>
               <Text numberOfLines={1} style={styles.replyComposerText}>
-                {replyToMessage.payload || attachmentLabel(replyToMessage.type, attachmentCopy)}
+                {messagePreview(replyToMessage, attachmentCopy, t)}
               </Text>
             </View>
             <IconButton
@@ -1914,6 +1987,12 @@ export function ChatScreen({ navigation, route }: Props) {
               textAlignVertical="top"
               value={text}
             />
+            <IconButton
+              accessibilityLabel={t('openStickers')}
+              disabled={isSending || isPickingAttachment || Boolean(selectedAttachment)}
+              icon="sticker"
+              onPress={() => setIsStickerPickerVisible(true)}
+            />
             <View style={styles.composerQuickActions}>
               <Animated.View
                 style={{ transform: [{ scale: composerActionScale }] }}
@@ -1973,6 +2052,13 @@ export function ChatScreen({ navigation, route }: Props) {
         </Animated.View>
       </AppScreen>
 
+      <StickerPicker
+        isSending={isSending}
+        onClose={() => setIsStickerPickerVisible(false)}
+        onSelect={handleStickerSelect}
+        t={t}
+        visible={isStickerPickerVisible}
+      />
       <AnimatedBottomSheet
         accessibilityLabel={t('closeMessageActions')}
         disabled={Boolean(pendingAction)}
@@ -1996,7 +2082,7 @@ export function ChatScreen({ navigation, route }: Props) {
                 />
               </View>
               <Text numberOfLines={2} style={styles.sheetMessagePreview}>
-                {actionMessage.payload}
+                {messagePreview(actionMessage, attachmentCopy, t)}
               </Text>
 
               {!isEditing ? (
@@ -2704,6 +2790,12 @@ function createStyles(colors: AppColors) {
     borderBottomLeftRadius: 4,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  messageBubbleSticker: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+  },
   messageBubblePressed: {
     opacity: 0.76,
   },
@@ -2762,6 +2854,16 @@ function createStyles(colors: AppColors) {
   messageTextOwn: {
     color: colors.onAccent,
   },
+  stickerImage: {
+    height: 176,
+    resizeMode: 'contain',
+    width: 176,
+  },
+  unavailableStickerText: {
+    color: colors.textMuted,
+    fontSize: 15,
+    lineHeight: 21,
+  },
   messageAttachmentCaption: {
     marginTop: spacing.xs,
   },
@@ -2783,6 +2885,9 @@ function createStyles(colors: AppColors) {
   },
   messageMetaTextOwn: {
     color: colors.onAccentFaint,
+  },
+  messageMetaTextSticker: {
+    color: colors.textMuted,
   },
   messageDeliveryRead: {
     color: colors.deliveryRead,

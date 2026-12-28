@@ -3,24 +3,16 @@ import { act, create } from 'react-test-renderer';
 
 const mockNavigate = jest.fn();
 const mockEmit = jest.fn(() => ({ defaultPrevented: false }));
+let mockPalette = 'green';
 
 jest.mock('react-native', () => {
   return {
-    AccessibilityInfo: {
-      addEventListener: jest.fn(() => ({ remove: jest.fn() })),
-      isReduceMotionEnabled: jest.fn(() => Promise.resolve(false)),
-    },
-    Animated: {
-      Value: jest.fn(() => ({ setValue: jest.fn(), stopAnimation: jest.fn() })),
-      View: 'AnimatedView',
-      timing: jest.fn(() => ({ start: jest.fn() })),
-    },
-    Platform: { OS: 'android' },
     Pressable: 'Pressable',
     StyleSheet: {
       create: <T extends object>(styles: T) => styles,
       hairlineWidth: 1,
     },
+    Text: 'Text',
     View: 'View',
   };
 });
@@ -44,17 +36,20 @@ jest.mock('../src/theme/ThemeProvider', () => {
     accent: '#00D66B',
     accentSubtle: 'rgba(0, 214, 107, 0.16)',
     borderInteractive: '#297A50',
+    divider: '#123F29',
     glass: 'rgba(7, 31, 20, 0.88)',
     glassBorder: '#205F3D',
     glassStrong: '#0A2518',
     mediaOverlay: 'rgba(2, 20, 12, 0.86)',
     mediaOverlayBorder: 'rgba(199, 255, 221, 0.15)',
     shadow: 'rgba(0, 0, 0, 0.52)',
+    surface: '#092218',
+    surfacePressed: '#123A26',
     textFaint: '#7EA58B',
   };
 
   return {
-    useTheme: () => ({ colors }),
+    useTheme: () => ({ colors, palette: mockPalette }),
     useThemedStyles: (createStyles: (themeColors: typeof colors) => object) => createStyles(colors),
   };
 });
@@ -87,9 +82,10 @@ function tabBarProps(selectedIndex = 0): BottomTabBarProps {
 beforeEach(() => {
   mockEmit.mockClear();
   mockNavigate.mockClear();
+  mockPalette = 'green';
 });
 
-test('renders icon-only tabs with accessible names and a selected glass bubble', async () => {
+test('renders labelled tabs with accessible names and a calm selected state', async () => {
   let component!: ReturnType<typeof create>;
   await act(async () => {
     component = create(<AraTabBar {...tabBarProps(2)} />);
@@ -106,14 +102,13 @@ test('renders icon-only tabs with accessible names and a selected glass bubble',
     { selected: false },
     { selected: false },
   ]);
-  expect(component.root.findAllByType('Text' as never)).toHaveLength(0);
+  expect(component.root.findAllByType('Text' as never).map(tab => tab.props.children)).toEqual(tabLabels);
 
   const tabStyle = tabs[0].props.style({ pressed: false });
-  expect(tabStyle[0]).toMatchObject({ minHeight: 48 });
+  expect(tabStyle[0]).toMatchObject({ minHeight: 56 });
 
-  const bubble = component.root.findByProps({ testID: 'active-tab-bubble' });
-  expect(bubble.props.pointerEvents).toBe('none');
-  expect(component.root.findAllByProps({ variant: 'bubble' })).toHaveLength(5);
+  const selectedStyle = tabs[2].props.style({ pressed: false });
+  expect(selectedStyle).toEqual(expect.arrayContaining([expect.objectContaining({ backgroundColor: 'rgba(0, 214, 107, 0.16)' })]));
 
   await act(async () => {
     component.unmount();
@@ -133,6 +128,46 @@ test('keeps the existing navigation event flow for an unselected tab', async () 
 
   expect(mockEmit).toHaveBeenCalledWith({ canPreventDefault: true, target: 'Calls-key', type: 'tabPress' });
   expect(mockNavigate).toHaveBeenCalledWith('Calls', undefined);
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
+test('keeps all tab controls above the New Year bar surface', async () => {
+  mockPalette = 'newYear';
+  let component!: ReturnType<typeof create>;
+  await act(async () => {
+    component = create(<AraTabBar {...tabBarProps(0)} />);
+    await Promise.resolve();
+  });
+
+  const tabs = component.root.findAllByType('Pressable' as never);
+  expect(tabs).toHaveLength(5);
+  expect(component.root.findAllByType('Text' as never).map(tab => tab.props.children)).toEqual(tabLabels);
+  tabs.forEach(tab => {
+    expect(tab.props.style({ pressed: false })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ zIndex: 1 }),
+    ]));
+  });
+  tabs.slice(1).forEach(tab => {
+    expect(tab.props.style({ pressed: false })).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        backgroundColor: 'transparent',
+        borderColor: 'transparent',
+        borderWidth: 1,
+        opacity: 1,
+      }),
+    ]));
+  });
+  expect(tabs[0].props.accessibilityState).toEqual({ selected: true });
+  expect(tabs[0].props.style({ pressed: false })).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      backgroundColor: 'rgba(48, 113, 82, 0.82)',
+      borderColor: '#297A50',
+      borderWidth: 1,
+    }),
+  ]));
 
   await act(async () => {
     component.unmount();

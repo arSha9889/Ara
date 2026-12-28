@@ -1650,6 +1650,10 @@ Object.assign(COPY.ru.workspace.chatPanel, {
   closeStickerPanel: 'Закрыть стикеры',
   sendSticker: 'Отправить стикер: {name}',
   stickerUnavailable: 'Стикер недоступен',
+  stickerCategories: 'Категории стикеров',
+  stickerCategoryMain: 'Основные',
+  stickerCategoryGames: 'Игровые',
+  stickerCategoryNewYear: 'Новогодние',
   stickerAlt: 'Альт',
   stickerSolidity: 'Чисто для солидности',
   stickerSchoolHoliday: 'Ура, сегодня не идём в школу',
@@ -1664,6 +1668,10 @@ Object.assign(COPY.ru.workspace.chatPanel, {
   stickerOnAir: 'В эфире',
   stickerPureVibe: 'Чистый вайб',
   stickerMissedTrain: 'Нужно было просто сесть на поезд',
+  stickerGameTime: 'Го в катку, родной!',
+  stickerNewYearSeal: 'Режим тюленя включен',
+  stickerNewYearGreetings: 'С наступающим, родные!',
+  stickerNewYearSleep: 'Пойду ещё посплю',
 });
 
 Object.assign(COPY.ru.workspace.settingsPanel, {
@@ -1673,6 +1681,7 @@ Object.assign(COPY.ru.workspace.settingsPanel, {
   paletteCyan: 'Северное сияние',
   paletteYellow: 'Янтарная',
   paletteOrange: 'Терракотовая',
+  paletteNewYear: 'Новогодняя',
 });
 
 Object.assign(COPY.en.workspace.chatPanel, {
@@ -1692,6 +1701,10 @@ Object.assign(COPY.en.workspace.chatPanel, {
   closeStickerPanel: 'Close stickers',
   sendSticker: 'Send sticker: {name}',
   stickerUnavailable: 'Sticker unavailable',
+  stickerCategories: 'Sticker categories',
+  stickerCategoryMain: 'Main',
+  stickerCategoryGames: 'Games',
+  stickerCategoryNewYear: 'New Year',
   stickerAlt: 'Alt',
   stickerSolidity: 'For solidity',
   stickerSchoolHoliday: 'No school today',
@@ -1706,6 +1719,10 @@ Object.assign(COPY.en.workspace.chatPanel, {
   stickerOnAir: 'On air',
   stickerPureVibe: 'Pure vibe',
   stickerMissedTrain: 'You just had to take the train',
+  stickerGameTime: 'Let’s play, my friend!',
+  stickerNewYearSeal: 'Seal mode enabled',
+  stickerNewYearGreetings: 'Happy upcoming New Year, dear ones!',
+  stickerNewYearSleep: 'I’ll sleep some more',
 });
 
 Object.assign(COPY.en.workspace.settingsPanel, {
@@ -1715,6 +1732,7 @@ Object.assign(COPY.en.workspace.settingsPanel, {
   paletteCyan: 'Northern light',
   paletteYellow: 'Amber',
   paletteOrange: 'Terracotta',
+  paletteNewYear: 'New Year',
 });
 
 Object.assign(COPY.kk.workspace.chatPanel, {
@@ -1734,6 +1752,10 @@ Object.assign(COPY.kk.workspace.chatPanel, {
   closeStickerPanel: 'Стикерлерді жабу',
   sendSticker: 'Стикерді жіберу: {name}',
   stickerUnavailable: 'Стикер қолжетімсіз',
+  stickerCategories: 'Стикер санаттары',
+  stickerCategoryMain: 'Негізгі',
+  stickerCategoryGames: 'Ойындар',
+  stickerCategoryNewYear: 'Жаңа жылдық',
   stickerAlt: 'Альт',
   stickerSolidity: 'Солидтілік үшін',
   stickerSchoolHoliday: 'Бүгін мектепке бармаймыз',
@@ -1748,6 +1770,10 @@ Object.assign(COPY.kk.workspace.chatPanel, {
   stickerOnAir: 'Эфирде',
   stickerPureVibe: 'Таза вайб',
   stickerMissedTrain: 'Пойызға жай отыру керек еді',
+  stickerGameTime: 'Каткаға барайық, туғаным!',
+  stickerNewYearSeal: 'Итбалық режимі қосылды',
+  stickerNewYearGreetings: 'Келе жатқан Жаңа жылмен, жақындарым!',
+  stickerNewYearSleep: 'Тағы біраз ұйықтайын',
 });
 
 Object.assign(COPY.kk.workspace.settingsPanel, {
@@ -1757,6 +1783,7 @@ Object.assign(COPY.kk.workspace.settingsPanel, {
   paletteCyan: 'Солтүстік шұғыласы',
   paletteYellow: 'Кәріптас',
   paletteOrange: 'Терракота',
+  paletteNewYear: 'Жаңа жылдық',
 });
 
 Object.assign(COPY.kk.workspace.callsPanel, {

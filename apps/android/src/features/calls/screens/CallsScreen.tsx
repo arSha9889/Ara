@@ -13,6 +13,7 @@ import {
 
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { useI18n } from '../../../localization/I18nProvider';
+import { localeForLanguage, type AppLanguage } from '../../../localization/language';
 import type { TranslationKey } from '../../../localization/messages';
 import { spacing, type AppColors } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
@@ -38,7 +39,7 @@ import { useRealtime } from '../../realtime/RealtimeProvider';
 
 interface CallHistoryRowProps {
   call: CallHistoryItem;
-  language: 'ru' | 'en';
+  language: AppLanguage;
   onOpenChat(call: CallHistoryItem): void;
   onRepeatCall(call: CallHistoryItem): void;
   t(key: TranslationKey): string;
@@ -260,11 +261,11 @@ export function CallsScreen() {
   );
 }
 
-function formatCallTime(value: string, language: 'ru' | 'en'): string {
+function formatCallTime(value: string, language: AppLanguage): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? '—'
-    : new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+    : new Intl.DateTimeFormat(localeForLanguage(language), {
       hour: '2-digit',
       minute: '2-digit',
     }).format(date);
@@ -354,7 +355,7 @@ function createStyles(colors: AppColors) {
   contactName: {
     color: colors.text,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   callMeta: {
     alignItems: 'center',
@@ -378,9 +379,9 @@ function createStyles(colors: AppColors) {
   newCallButton: {
     alignItems: 'center',
     backgroundColor: colors.primaryStrong,
-    borderRadius: 24,
+    borderRadius: 12,
     bottom: spacing.md,
-    elevation: 3,
+    elevation: 2,
     flexDirection: 'row',
     gap: spacing.xs,
     minHeight: 48,
@@ -394,7 +395,7 @@ function createStyles(colors: AppColors) {
   newCallLabel: {
     color: colors.onAccent,
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   });
 }

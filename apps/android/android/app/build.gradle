@@ -177,6 +177,7 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    implementation(project(":react-native-webrtc"))
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.camera:camera-camera2:1.6.0")
     implementation("androidx.camera:camera-core:1.6.0")

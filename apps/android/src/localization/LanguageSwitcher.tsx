@@ -14,11 +14,16 @@ interface LanguageSwitcherProps {
 
 const languageOptions: readonly {
   code: AppLanguage;
-  labelKey: 'languageRussian' | 'languageEnglish';
+  labelKey: 'languageRussian' | 'languageEnglish' | 'languageKazakh';
 }[] = [
   { code: 'ru', labelKey: 'languageRussian' },
   { code: 'en', labelKey: 'languageEnglish' },
+  { code: 'kk', labelKey: 'languageKazakh' },
 ];
+
+function languageLabelKey(language: AppLanguage): (typeof languageOptions)[number]['labelKey'] {
+  return languageOptions.find(option => option.code === language)!.labelKey;
+}
 
 export function LanguageSwitcher({ onLanguageChange }: LanguageSwitcherProps) {
   const { language, setLanguage, t } = useI18n();
@@ -62,14 +67,14 @@ export function LanguageSwitcher({ onLanguageChange }: LanguageSwitcherProps) {
   return (
     <>
       <Pressable
-        accessibilityLabel={`${t('language')}: ${t(language === 'ru' ? 'languageRussian' : 'languageEnglish')}`}
+        accessibilityLabel={`${t('language')}: ${t(languageLabelKey(language))}`}
         accessibilityRole="button"
         accessibilityState={{ expanded: isOpen }}
         onPress={() => setIsOpen(true)}
         style={({ pressed }) => [styles.trigger, pressed && styles.triggerPressed]}
       >
         <Text style={styles.triggerLabel}>
-          {t(language === 'ru' ? 'languageRussian' : 'languageEnglish')}
+          {t(languageLabelKey(language))}
         </Text>
         <Icon color={colors.accent} name="chevronDown" size={18} />
       </Pressable>

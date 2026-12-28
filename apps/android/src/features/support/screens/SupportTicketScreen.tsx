@@ -17,6 +17,7 @@ import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { authErrorKey } from '../../auth/authError';
 import { useSession } from '../../auth/session/useSession';
 import { useI18n } from '../../../localization/I18nProvider';
+import { localeForLanguage, type AppLanguage } from '../../../localization/language';
 import type { TranslationKey } from '../../../localization/messages';
 import { spacing, type AppColors } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
@@ -202,14 +203,14 @@ export function SupportTicketScreen({ navigation, route }: Props) {
   );
 }
 
-function formatMessageDate(value: string, language: 'ru' | 'en'): string {
+function formatMessageDate(value: string, language: AppLanguage): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return '';
   }
 
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return new Intl.DateTimeFormat(localeForLanguage(language), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',

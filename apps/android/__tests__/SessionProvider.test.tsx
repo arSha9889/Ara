@@ -53,13 +53,13 @@ const initialSession: AuthSession = {
     nexusId: '1234567890123456',
     status: 'active',
     legalDocumentsCurrent: true,
-    language: 'ru',
+    language: 'kk',
   },
 };
 
 const updatedUser: SessionUser = {
   ...initialSession.user,
-  language: 'en',
+    language: 'kk',
 };
 
 let mockStoredSession: AuthSession | null = null;

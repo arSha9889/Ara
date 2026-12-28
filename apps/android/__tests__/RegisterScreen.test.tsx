@@ -28,7 +28,7 @@ jest.mock('../src/infrastructure/storage/sessionStore', () => ({
 }));
 
 jest.mock('../src/localization/I18nProvider', () => ({
-  useI18n: () => ({ language: 'ru', t: (key: string) => key }),
+  useI18n: () => ({ language: 'kk', t: (key: string) => key }),
 }));
 
 jest.mock('../src/features/auth/api/authApi', () => ({
@@ -142,7 +142,7 @@ test('shows a dedicated legal step before the registration request', async () =>
     deviceId: 'android-device-1',
     displayName: 'Ara Chat',
     emailVerificationId: 'verification-1',
-    language: 'ru',
+    language: 'kk',
     password: 'password123',
     username: 'arachat',
   });

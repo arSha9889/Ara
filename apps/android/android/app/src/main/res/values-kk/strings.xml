@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name" translatable="false">AraChat</string>
+    <string name="push_messages_channel">Хабарламалар</string>
+    <string name="push_calls_channel">Қоңыраулар</string>
+    <string name="active_call_channel">Белсенді қоңыраулар</string>
+    <string name="active_call_title">AraChat қоңырауы</string>
+    <string name="active_call_with">%1$s адамымен қоңырау</string>
+    <string name="active_audio_call">Аудиоқоңырау</string>
+    <string name="active_video_call">Бейнеқоңырау</string>
+    <string name="video_note_camera_close">Жабу</string>
+    <string name="video_note_camera_close_description">Бейнехабарлама жазуын жабу</string>
+    <string name="video_note_camera_switch">Камераны ауыстыру</string>
+    <string name="video_note_camera_switch_description">Камераны ауыстыру</string>
+    <string name="video_note_camera_start_description">Бейнехабарлама жазуын бастау</string>
+    <string name="video_note_camera_stop_description">Бейнехабарлама жазуын аяқтау</string>
+</resources>

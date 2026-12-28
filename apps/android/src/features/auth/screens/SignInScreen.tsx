@@ -44,7 +44,6 @@ export function SignInScreen({ onCreateAccount, onRecoverPassword }: SignInScree
   return (
     <AuthLayout
       description={t('signInDescription')}
-      eyebrow={t('welcome')}
       title={t('signInTitle')}
     >
       <Text style={authStyles.label}>{t('identifier')}</Text>

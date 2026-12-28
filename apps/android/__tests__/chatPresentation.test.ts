@@ -28,6 +28,7 @@ const copy: ChatPresentationCopy = {
   noMessages: 'No messages',
   photo: 'Photo',
   savedMessages: 'Saved messages',
+  sticker: 'Sticker',
   youPrefix: 'You',
   video: 'Video',
   videoNote: 'Video note',
@@ -109,6 +110,16 @@ test('uses a local attachment type instead of a technical media name', () => {
   ).toBe('Voice message');
 });
 
+test('uses a local sticker label instead of its technical ID in a chat preview', () => {
+  expect(
+    chatPreview(
+      { ...message, type: 'sticker', payload: 'ara-new-year-greetings', media_name: null },
+      'user-2',
+      copy,
+    ),
+  ).toBe('Sticker');
+});
+
 test.each([
   ['photo', 'Photo'],
   ['video', 'Video'],
@@ -173,6 +184,14 @@ test('uses localized labels for today and yesterday', () => {
       now,
     ),
   ).toBe('Yesterday');
+  expect(
+    formatMessageDayLabel(
+      localTimestamp(2026, 9, 7, 10),
+      'kk',
+      { today: 'Бүгін', yesterday: 'Кеше' },
+      now,
+    ),
+  ).toBe('Кеше');
 });
 
 test('keeps dates unambiguous by including the year only outside the current year', () => {
@@ -193,4 +212,8 @@ test('keeps dates unambiguous by including the year only outside the current yea
   expect(thisYear).toMatch(/\d/);
   expect(thisYear).not.toContain('2026');
   expect(previousYear).toContain('2025');
+
+  expect(
+    formatMessageDayLabel(localTimestamp(2026, 0, 10, 10), 'kk', messageDateCopy, now),
+  ).toMatch(/қаңтар|10/);
 });

@@ -33,6 +33,7 @@ import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';
 import { InterfaceIcon } from '../../../ui/InterfaceIcon';
 import { useAppUpdate } from '../../settings/AppUpdateProvider';
+import { NewYearFabFoliage, NewYearHeaderDecoration } from '../../../ui/NewYearDecor';
 
 function ChatSubscription({ chatId }: { chatId: string }) {
   const { subscribeToChat } = useRealtime();
@@ -44,7 +45,7 @@ function ChatSubscription({ chatId }: { chatId: string }) {
 
 export function ChatsScreen() {
   const { language, t } = useI18n();
-  const { colors, sharedStyles } = useTheme();
+  const { colors, palette, sharedStyles } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { session } = useSession();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -74,6 +75,7 @@ export function ChatsScreen() {
     noMessages: t('noMessages'),
     photo: t('chatPhoto'),
     savedMessages: t('chatsSavedMessages'),
+    sticker: t('chatSticker'),
     youPrefix: t('youPrefix'),
     video: t('chatVideo'),
     videoNote: t('chatVideoNote'),
@@ -243,6 +245,7 @@ export function ChatsScreen() {
         onPress={() => openChat(item)}
         style={({ pressed }) => [
           styles.chatRow,
+          palette === 'newYear' && styles.chatRowNewYear,
           item.unread_count > 0 && styles.chatRowUnread,
           pressed && styles.chatRowPressed,
         ]}
@@ -252,6 +255,7 @@ export function ChatsScreen() {
           avatarType={avatarType}
           isOnline={item.type === 'direct' && item.peer?.is_online}
           label={title}
+          highlighted={palette === 'newYear' && item.unread_count > 0}
           size="regular"
         />
         <View style={styles.chatCopy}>
@@ -280,7 +284,8 @@ export function ChatsScreen() {
     <AppScreen scroll={false} contentStyle={styles.content}>
       {chats.map(chat => <ChatSubscription chatId={chat.id} key={chat.id} />)}
       <View style={styles.heading}>
-          <View>
+          {palette === 'newYear' ? <NewYearHeaderDecoration /> : null}
+          <View style={styles.headingCopy}>
             <Text style={sharedStyles.eyebrow}>AraChat</Text>
             <Text style={sharedStyles.title}>{t('chats')}</Text>
           </View>
@@ -289,6 +294,7 @@ export function ChatsScreen() {
               accessibilityLabel={t('groupCreate')}
               icon="groups"
               onPress={openGroupCreate}
+              size={palette === 'newYear' ? 62 : 48}
             />
             <IconButton
               accessibilityLabel={t('chatsRetry')}
@@ -297,9 +303,11 @@ export function ChatsScreen() {
               onPress={() => {
                 loadChats().catch(() => undefined);
               }}
+              size={palette === 'newYear' ? 62 : 48}
             />
           </View>
       </View>
+      <View style={[styles.headerDivider, palette === 'newYear' && styles.headerDividerNewYear]} />
 
       {isUpdateAvailable && release && !isBannerDismissed ? (
         <Pressable
@@ -374,8 +382,13 @@ export function ChatsScreen() {
         accessibilityLabel={t('newChat')}
         accessibilityRole="button"
         onPress={openNewChat}
-        style={({ pressed }) => [styles.newChatButton, pressed && styles.newChatButtonPressed]}
+        style={({ pressed }) => [
+          styles.newChatButton,
+          palette === 'newYear' && styles.newChatButtonNewYear,
+          pressed && styles.newChatButtonPressed,
+        ]}
       >
+        {palette === 'newYear' ? <NewYearFabFoliage /> : null}
         <Icon color={colors.onAccent} name="compose" size={20} />
         <Text style={styles.newChatLabel}>{t('newChat')}</Text>
       </Pressable>
@@ -393,10 +406,26 @@ function createStyles(colors: AppColors) {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: spacing.md,
+    minHeight: 72,
+    position: 'relative',
+  },
+  headingCopy: {
+    zIndex: 1,
   },
   headingActions: {
     flexDirection: 'row',
     gap: spacing.xs,
+    zIndex: 1,
+  },
+  headerDivider: {
+    backgroundColor: colors.divider,
+    height: StyleSheet.hairlineWidth,
+    marginBottom: spacing.xs,
+  },
+  headerDividerNewYear: {
+    backgroundColor: colors.borderInteractive,
+    height: 1,
+    opacity: 0.9,
   },
   updateBanner: {
     alignItems: 'center',
@@ -432,7 +461,6 @@ function createStyles(colors: AppColors) {
     fontSize: 15,
   },
   list: {
-    gap: spacing.xs,
     paddingBottom: spacing.xxxl + spacing.xxxl,
     paddingTop: spacing.xs,
   },
@@ -441,19 +469,23 @@ function createStyles(colors: AppColors) {
   },
   chatRow: {
     alignItems: 'center',
-    backgroundColor: colors.surfaceRaised,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.card,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.divider,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: spacing.sm,
-    minHeight: 80,
-    paddingHorizontal: spacing.sm,
+    minHeight: 76,
+    paddingHorizontal: 0,
     paddingVertical: spacing.sm,
   },
   chatRowUnread: {
-    backgroundColor: colors.surface,
-    borderColor: colors.borderInteractive,
+    borderLeftColor: colors.accent,
+    borderLeftWidth: 3,
+    paddingLeft: spacing.xs - 3,
+  },
+  chatRowNewYear: {
+    gap: spacing.md,
+    minHeight: 102,
+    paddingVertical: spacing.md,
   },
   chatRowPressed: {
     backgroundColor: colors.surfacePressed,
@@ -471,10 +503,10 @@ function createStyles(colors: AppColors) {
     color: colors.text,
     flex: 1,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   chatTitleUnread: {
-    fontWeight: '800',
+    color: colors.text,
   },
   chatTime: {
     color: colors.textFaint,
@@ -492,13 +524,13 @@ function createStyles(colors: AppColors) {
     lineHeight: 20,
   },
   chatPreviewUnread: {
-    color: colors.text,
+    color: colors.textMuted,
     fontWeight: '600',
   },
   unreadBadge: {
     alignItems: 'center',
     backgroundColor: colors.accent,
-    borderRadius: 10,
+    borderRadius: radii.compact,
     justifyContent: 'center',
     minWidth: 20,
     paddingHorizontal: 7,
@@ -507,7 +539,7 @@ function createStyles(colors: AppColors) {
   unreadLabel: {
     color: colors.onAccent,
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   errorCard: {
     gap: spacing.sm,
@@ -533,10 +565,10 @@ function createStyles(colors: AppColors) {
     alignItems: 'center',
     backgroundColor: colors.accent,
     borderColor: colors.accent,
-    borderRadius: radii.pill,
+    borderRadius: radii.control,
     borderWidth: 1,
     bottom: spacing.md,
-    elevation: 5,
+    elevation: 2,
     flexDirection: 'row',
     gap: spacing.xs,
     minHeight: 48,
@@ -544,9 +576,18 @@ function createStyles(colors: AppColors) {
     position: 'absolute',
     right: spacing.md,
     shadowColor: colors.shadow,
-    shadowOffset: { height: 4, width: 0 },
-    shadowOpacity: 0.28,
-    shadowRadius: 10,
+    shadowOffset: { height: 2, width: 0 },
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+  },
+  newChatButtonNewYear: {
+    borderColor: colors.borderInteractive,
+    borderRadius: 20,
+    borderWidth: 1,
+    minHeight: 62,
+    overflow: 'hidden',
+    paddingHorizontal: spacing.lg,
+    paddingRight: spacing.xxl,
   },
   newChatButtonPressed: {
     backgroundColor: colors.accentPressed,
@@ -555,7 +596,7 @@ function createStyles(colors: AppColors) {
   newChatLabel: {
     color: colors.onAccent,
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   });
 }

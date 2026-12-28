@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { authErrorKey } from '../../auth/authError';
 import { useI18n } from '../../../localization/I18nProvider';
+import { localeForLanguage, type AppLanguage } from '../../../localization/language';
 import { spacing, type AppColors } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
 import { AppScreen } from '../../../ui/AppScreen';
@@ -113,9 +114,9 @@ export function BlockedUsersScreen() {
   );
 }
 
-function formatDate(value: string, language: 'ru' | 'en'): string {
+function formatDate(value: string, language: AppLanguage): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(localeForLanguage(language), { day: 'numeric', month: 'short' }).format(date);
 }
 
 function createStyles(colors: AppColors) {

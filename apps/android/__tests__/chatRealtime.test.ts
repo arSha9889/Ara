@@ -130,6 +130,7 @@ test('updates a group lifecycle preview when its embedded system message arrives
     noMessages: 'No messages',
     photo: 'Photo',
     savedMessages: 'Saved messages',
+    sticker: 'Sticker',
     youPrefix: 'You',
     video: 'Video',
     videoNote: 'Video note',

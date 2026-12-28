@@ -4381,6 +4381,7 @@ button:focus-visible {
 .desktop-app .workspace-settings-panel .color-palette-choice-cyan .color-palette-swatch { background: linear-gradient(135deg, #07526e, #39cff4); }
 .desktop-app .workspace-settings-panel .color-palette-choice-yellow .color-palette-swatch { background: linear-gradient(135deg, #665000, #ffd149); }
 .desktop-app .workspace-settings-panel .color-palette-choice-orange .color-palette-swatch { background: linear-gradient(135deg, #7a3105, #ff9545); }
+.desktop-app .workspace-settings-panel .color-palette-choice-newYear .color-palette-swatch { background: linear-gradient(135deg, #0c5736, #bc2639 58%, #f4cc63); }
 .desktop-app .workspace-settings-panel .settings-legal-links { display: grid; gap: 8px; padding-top: 15px; border-top: 1px solid var(--ara-border-subtle); }
 .desktop-app .workspace-settings-panel .settings-legal-links .ara-button { justify-content: flex-start; }
 
@@ -4473,6 +4474,37 @@ button:focus-visible {
   --ara-on-accent: #ffffff;
   --ara-focus: #963f00;
   --ara-shadow: rgba(116, 52, 12, .16);
+}
+
+:root[data-color-palette='newYear'] .desktop-app {
+  --ara-canvas: #170b0e;
+  --ara-surface: #261015;
+  --ara-surface-elevated: #35161d;
+  --ara-text: #fff3ef;
+  --ara-text-muted: #dfbbb7;
+  --ara-border-subtle: rgba(255, 202, 193, .17);
+  --ara-border-interactive: rgba(255, 108, 122, .42);
+  --ara-border-strong: rgba(255, 153, 162, .58);
+  --ara-accent: #ff6b78;
+  --ara-accent-hover: #ff99a1;
+  --ara-on-accent: #36060d;
+  --ara-focus: #ffd36e;
+  --ara-shadow: rgba(8, 1, 2, .6);
+}
+:root[data-theme='light'][data-color-palette='newYear'] .desktop-app {
+  --ara-canvas: #fff6f1;
+  --ara-surface: #ffffff;
+  --ara-surface-elevated: #fff0ea;
+  --ara-text: #2a1113;
+  --ara-text-muted: #785b5c;
+  --ara-border-subtle: rgba(139, 38, 49, .16);
+  --ara-border-interactive: rgba(174, 29, 48, .42);
+  --ara-border-strong: rgba(153, 24, 40, .56);
+  --ara-accent: #b51e32;
+  --ara-accent-hover: #941629;
+  --ara-on-accent: #ffffff;
+  --ara-focus: #0c7049;
+  --ara-shadow: rgba(93, 24, 33, .16);
 }
 
 /* Immersive AraShift call stage. Video remains the source of the composition;

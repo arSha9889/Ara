@@ -133,6 +133,42 @@ test('retries a private-media operation once after native authorization failure'
   });
 });
 
+test('preserves Kazakh returned by a refresh response', async () => {
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: jest.fn().mockResolvedValue({
+      access_token: 'renewed-access-token',
+      refresh_token: 'renewed-refresh-token',
+      user: {
+        id: 'user-1',
+        nexus_id: '1',
+        status: 'active',
+        legal_documents_current: true,
+        profile: { language: 'kk' },
+      },
+    }),
+  } as unknown as Response);
+  globalThis.fetch = fetchMock as typeof fetch;
+  const initialSession: AuthSession = {
+    accessToken: 'expired-access-token',
+    refreshToken: 'refresh-token',
+    user: { id: 'user-1', nexusId: '1', status: 'active', legalDocumentsCurrent: true },
+  };
+  let currentSession: AuthSession | null = initialSession;
+  const store = {
+    loadSession: jest.fn().mockImplementation(async () => currentSession),
+    saveSessionIfCurrent: jest.fn().mockImplementation(async (_expected: AuthSession, refreshed: AuthSession) => {
+      currentSession = refreshed;
+      return true;
+    }),
+  } as unknown as SecureSessionStore;
+
+  await expect(new ApiClient(store).withAuthRetry(jest.fn().mockRejectedValueOnce({ code: 'MEDIA_UNAUTHORIZED' }).mockResolvedValueOnce(undefined))).resolves.toBeUndefined();
+
+  expect(currentSession?.user.language).toBe('kk');
+});
+
 test('does not restore an old account when its refresh completes late', async () => {
   const initialSession: AuthSession = {
     accessToken: 'expired-access-token-a',

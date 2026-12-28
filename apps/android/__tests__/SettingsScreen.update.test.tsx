@@ -185,7 +185,7 @@ it('keeps both published legal documents accessible from privacy settings', asyn
 it('updates only the profile part of the active session after changing language', async () => {
   const updatedUser = {
     id: '0af0a8bd-9381-4778-95a8-82bf59b1ef2f',
-    language: 'en',
+    language: 'kk',
   };
   mockUpdateMyProfile.mockResolvedValue(updatedUser);
 
@@ -193,11 +193,11 @@ it('updates only the profile part of the active session after changing language'
   const languageSwitcher = component.root.findByType('LanguageSwitcher' as never);
 
   await act(async () => {
-    await languageSwitcher.props.onLanguageChange('en');
+    await languageSwitcher.props.onLanguageChange('kk');
   });
 
-  expect(mockSetLanguage).toHaveBeenCalledWith('en');
-  expect(mockUpdateMyProfile).toHaveBeenCalledWith({ language: 'en' });
+  expect(mockSetLanguage).toHaveBeenCalledWith('kk');
+  expect(mockUpdateMyProfile).toHaveBeenCalledWith({ language: 'kk' });
   expect(mockUpdateSessionUser).toHaveBeenCalledWith(updatedUser);
   expect(mockSaveSession).not.toHaveBeenCalled();
 

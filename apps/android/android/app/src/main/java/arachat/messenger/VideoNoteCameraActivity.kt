@@ -283,6 +283,12 @@ class VideoNoteCameraActivity : ComponentActivity() {
     switchCameraButton.isEnabled = false
     recordButton.background = recordingControlBackground(Color.rgb(255, 107, 129))
     recordButton.contentDescription = getString(R.string.video_note_camera_stop_description)
+
+    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+      finishWithError("VIDEO_NOTE_AUDIO_PERMISSION_DENIED")
+      return
+    }
+
     val pendingRecording = capture.output.prepareRecording(this, outputOptions).withAudioEnabled()
     recording = pendingRecording.start(ContextCompat.getMainExecutor(this)) { event ->
       if (event is VideoRecordEvent.Finalize) {

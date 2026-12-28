@@ -1,9 +1,8 @@
 import type { PropsWithChildren } from 'react';
-import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { AppColors } from '../theme/theme';
-import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
+import { useThemedStyles } from '../theme/ThemeProvider';
 
 interface AraGlassSurfaceProps extends PropsWithChildren {
   style?: StyleProp<ViewStyle>;
@@ -11,25 +10,8 @@ interface AraGlassSurfaceProps extends PropsWithChildren {
 }
 
 export function AraGlassSurface({ children, style, variant = 'chrome' }: AraGlassSurfaceProps) {
-  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const surfaceStyle = [styles.surface, styles[variant], style];
-
-  if (Platform.OS !== 'android') {
-    return <View style={surfaceStyle}>{children}</View>;
-  }
-
-  return (
-    <LiquidGlassView
-      glassOpacity={variant === 'media' ? 0.76 : variant === 'bubble' ? 0.82 : 0.9}
-      glassTintColor={variant === 'media' ? colors.mediaOverlay : variant === 'bubble' ? colors.accentSubtle : colors.glassStrong}
-      glassType="regular"
-      isInteractive={false}
-      style={surfaceStyle}
-    >
-      {children}
-    </LiquidGlassView>
-  );
+  return <View style={[styles.surface, styles[variant], style]}>{children}</View>;
 }
 
 function createStyles(colors: AppColors) {
@@ -38,18 +20,13 @@ function createStyles(colors: AppColors) {
       backgroundColor: colors.glass,
       borderColor: colors.glassBorder,
       borderWidth: StyleSheet.hairlineWidth,
-      elevation: 4,
-      shadowColor: colors.shadow,
-      shadowOffset: { height: 3, width: 0 },
-      shadowOpacity: 0.2,
-      shadowRadius: 14,
+      elevation: 0,
     },
     chrome: {},
     bubble: {
       backgroundColor: colors.accentSubtle,
       borderColor: colors.borderInteractive,
-      borderRadius: 999,
-      elevation: 3,
+      borderRadius: 12,
     },
     media: {
       backgroundColor: colors.mediaOverlay,

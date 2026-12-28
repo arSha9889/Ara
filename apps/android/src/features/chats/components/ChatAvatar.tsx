@@ -3,12 +3,14 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { avatarEmoji, uploadedAvatarUrl } from '../../profile/avatar';
 import type { AppColors } from '../../../theme/theme';
-import { useThemedStyles } from '../../../theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
+import { NewYearAvatarHat } from '../../../ui/NewYearDecor';
 
 interface ChatAvatarProps {
   avatarRef?: string | null;
   avatarType?: string | null;
   isOnline?: boolean;
+  highlighted?: boolean;
   label: string;
   size: 'small' | 'regular' | 'large';
 }
@@ -17,9 +19,11 @@ export function ChatAvatar({
   avatarRef,
   avatarType,
   isOnline = false,
+  highlighted = false,
   label,
   size,
 }: ChatAvatarProps) {
+  const { palette } = useTheme();
   const styles = useThemedStyles(createStyles);
   const imageUrl = uploadedAvatarUrl(avatarType, avatarRef);
   const [imageUnavailable, setImageUnavailable] = useState(false);
@@ -31,6 +35,7 @@ export function ChatAvatar({
 
   const initials = label.trim().slice(0, 1).toUpperCase() || 'A';
   const hasImage = Boolean(imageUrl && !imageUnavailable);
+  const hasBuiltInAnimalAvatar = avatarType === 'built_in' && Boolean(emoji);
   const sizeStyle =
     size === 'large' ? styles.large : size === 'regular' ? styles.regular : styles.small;
   const emojiStyle =
@@ -47,12 +52,21 @@ export function ChatAvatar({
         : styles.smallLabel;
 
   return (
-    <View accessibilityElementsHidden style={[styles.avatar, sizeStyle]}>
+    <View
+      accessibilityElementsHidden
+      style={[
+        styles.avatar,
+        sizeStyle,
+        palette === 'newYear' && size === 'regular' && styles.newYearRegular,
+        highlighted && styles.highlighted,
+      ]}
+    >
       {hasImage && imageUrl ? (
         <Image onError={() => setImageUnavailable(true)} source={{ uri: imageUrl }} style={styles.image} />
       ) : (
         <Text style={emoji ? emojiStyle : labelStyle}>{emoji ?? initials}</Text>
       )}
+      {palette === 'newYear' && size === 'regular' && hasBuiltInAnimalAvatar ? <NewYearAvatarHat /> : null}
       {isOnline ? <View style={styles.onlineDot} /> : null}
     </View>
   );
@@ -72,6 +86,11 @@ function createStyles(colors: AppColors) {
     borderRadius: 24,
     height: 48,
     width: 48,
+  },
+  newYearRegular: {
+    borderRadius: 30,
+    height: 60,
+    width: 60,
   },
   large: {
     borderRadius: 38,
@@ -122,6 +141,10 @@ function createStyles(colors: AppColors) {
     position: 'absolute',
     right: -1,
     width: 12,
+  },
+  highlighted: {
+    borderColor: colors.borderInteractive,
+    borderWidth: 1.5,
   },
   });
 }

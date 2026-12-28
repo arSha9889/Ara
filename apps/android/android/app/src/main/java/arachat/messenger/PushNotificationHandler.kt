@@ -1,10 +1,12 @@
 package arachat.messenger
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -41,6 +43,12 @@ object PushNotificationHandler {
     val body = data["body"]?.trim()?.takeIf { it.isNotEmpty() } ?: return
     val notificationIdValue = data["notification_id"] ?: return
     val chatId = data["chat_id"] ?: return
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+      return
+    }
 
     createMessagesNotificationChannel(context)
     val notificationId = notificationIdValue.hashCode()
@@ -94,6 +102,11 @@ object PushNotificationHandler {
     val callId = data["call_id"] ?: return
     val chatId = data["chat_id"] ?: return
     if (data["call_type"] !in setOf("audio", "video")) {
+      return
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
       return
     }
 

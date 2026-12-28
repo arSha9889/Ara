@@ -16,7 +16,7 @@ export function PrimaryButton({
   disabled = false,
   accessibilityHint,
 }: PrimaryButtonProps) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
@@ -29,6 +29,7 @@ export function PrimaryButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        palette === 'newYear' && styles.newYearButton,
         disabled && styles.disabled,
         pressed && !disabled && styles.pressed,
       ]}
@@ -40,13 +41,13 @@ export function PrimaryButton({
 
 function createStyles(colors: AppColors) {
   return StyleSheet.create({
-  button: {
-    alignItems: 'center',
-    backgroundColor: colors.accent,
-    borderRadius: radii.control,
-    justifyContent: 'center',
-    minHeight: 52,
-    paddingHorizontal: 20,
+    button: {
+      alignItems: 'center',
+      backgroundColor: colors.accent,
+      borderRadius: radii.control,
+      justifyContent: 'center',
+      minHeight: 48,
+      paddingHorizontal: 20,
   },
   disabled: {
     backgroundColor: colors.accentDisabled,
@@ -54,10 +55,14 @@ function createStyles(colors: AppColors) {
   pressed: {
     backgroundColor: colors.accentPressed,
   },
+  newYearButton: {
+    borderColor: colors.borderInteractive,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   label: {
-    color: colors.onAccent,
-    fontSize: 16,
-    fontWeight: '700',
+      color: colors.onAccent,
+      fontSize: 16,
+      fontWeight: '600',
   },
   });
 }

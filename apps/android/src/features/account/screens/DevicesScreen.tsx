@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 
 import { sessionStore } from '../../../infrastructure/storage/sessionStore';
 import { useI18n } from '../../../localization/I18nProvider';
+import { localeForLanguage, type AppLanguage } from '../../../localization/language';
 import { spacing, type AppColors } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
 import { EmptyState } from '../../../ui/EmptyState';
@@ -129,11 +130,11 @@ export function DevicesScreen() {
   );
 }
 
-function formatDate(value: string, language: 'ru' | 'en'): string {
+function formatDate(value: string, language: AppLanguage): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? '—'
-    : new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+    : new Intl.DateTimeFormat(localeForLanguage(language), {
         dateStyle: 'medium',
         timeStyle: 'short',
       }).format(date);

@@ -83,6 +83,10 @@ export interface TextMessageOptions {
   replyToMessageId?: string;
 }
 
+export interface StickerMessageOptions {
+  replyToMessageId?: string;
+}
+
 export interface ChatPeer {
   id: string;
   display_name: string;
@@ -309,6 +313,21 @@ export function sendTextMessage(
     body: {
       text: text.trim(),
       type: 'text',
+      ...(options.replyToMessageId ? { reply_to_message_id: options.replyToMessageId } : {}),
+    },
+  });
+}
+
+export function sendStickerMessage(
+  chatId: string,
+  stickerId: string,
+  options: StickerMessageOptions = {},
+): Promise<ChatMessage> {
+  return apiClient.request<ChatMessage>(`/api/chats/${chatId}/messages`, {
+    method: 'POST',
+    body: {
+      text: stickerId,
+      type: 'sticker',
       ...(options.replyToMessageId ? { reply_to_message_id: options.replyToMessageId } : {}),
     },
   });

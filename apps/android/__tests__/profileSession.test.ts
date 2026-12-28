@@ -25,7 +25,7 @@ test('preserves the complete server-supported profile in the session user', () =
       avatar_ref: 'animal-02',
       optional_phone: '+79000000000',
       phone_public: false,
-      language: 'en',
+      language: 'kk',
     },
   };
 
@@ -42,7 +42,7 @@ test('preserves the complete server-supported profile in the session user', () =
     avatarRef: 'animal-02',
     optionalPhone: '+79000000000',
     phonePublic: false,
-    language: 'en',
+    language: 'kk',
   });
 });
 

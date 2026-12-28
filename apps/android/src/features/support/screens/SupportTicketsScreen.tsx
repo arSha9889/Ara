@@ -13,6 +13,7 @@ import {
 import type { RootStackParamList } from '../../../navigation/AppNavigator';
 import { authErrorKey } from '../../auth/authError';
 import { useI18n } from '../../../localization/I18nProvider';
+import { localeForLanguage, type AppLanguage } from '../../../localization/language';
 import type { TranslationKey } from '../../../localization/messages';
 import { spacing, type AppColors } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
@@ -287,14 +288,14 @@ export function SupportTicketsScreen() {
   );
 }
 
-function formatDate(value: string, language: 'ru' | 'en'): string {
+function formatDate(value: string, language: AppLanguage): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return '';
   }
 
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return new Intl.DateTimeFormat(localeForLanguage(language), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

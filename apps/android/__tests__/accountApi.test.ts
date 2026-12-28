@@ -51,7 +51,7 @@ test('uses profile routes with only server-supported fields', async () => {
     optionalPhone: '  +7 900 000 00 00  ',
     phonePublic: true,
     avatar: { type: 'built_in', ref: 'animal-02' },
-    language: 'en',
+    language: 'kk',
   });
   await updateUsername('  arachat2  ');
 
@@ -64,7 +64,7 @@ test('uses profile routes with only server-supported fields', async () => {
       phone_public: true,
       avatar_type: 'built_in',
       avatar_ref: 'animal-02',
-      language: 'en',
+      language: 'kk',
     },
   });
   expect(request).toHaveBeenNthCalledWith(3, '/api/users/username', {
@@ -93,9 +93,9 @@ test('only sends an uploaded avatar reference returned by the avatar endpoint', 
 });
 
 test('uses protected two-step e-mail and password flows', async () => {
-  await startPasswordChange('current1', 'newpass2', 'android-device-1', 'ru');
+  await startPasswordChange('current1', 'newpass2', 'android-device-1', 'kk');
   await confirmPasswordChange('verification-1', '123456', 'android-device-1');
-  await startEmailChange('current1', '  new@example.com  ', 'android-device-1', 'en');
+  await startEmailChange('current1', '  new@example.com  ', 'android-device-1', 'kk');
   await confirmEmailChange('verification-2', '654321', 'android-device-1');
 
   expect(request).toHaveBeenNthCalledWith(1, '/api/auth/password/change/start', {
@@ -104,7 +104,7 @@ test('uses protected two-step e-mail and password flows', async () => {
       current_password: 'current1',
       new_password: 'newpass2',
       device_id: 'android-device-1',
-      language: 'ru',
+      language: 'kk',
     },
   });
   expect(request).toHaveBeenNthCalledWith(2, '/api/auth/password/change/confirm', {
@@ -121,7 +121,7 @@ test('uses protected two-step e-mail and password flows', async () => {
       current_password: 'current1',
       email: 'new@example.com',
       device_id: 'android-device-1',
-      language: 'en',
+      language: 'kk',
     },
   });
   expect(request).toHaveBeenNthCalledWith(4, '/api/auth/email/change/confirm', {

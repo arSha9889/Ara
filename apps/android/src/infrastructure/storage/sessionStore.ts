@@ -1,6 +1,8 @@
 import * as Keychain from 'react-native-keychain';
 import { NativeModules } from 'react-native';
 
+import type { AppLanguage } from '../../localization/language';
+
 const SESSION_SERVICE = 'arachat.messenger.session';
 const DEVICE_ID_SERVICE = 'arachat.messenger.device-id';
 const NOTIFICATION_PERMISSION_REQUEST_SERVICE_PREFIX =
@@ -19,7 +21,7 @@ export interface SessionUser {
   avatarRef?: string;
   optionalPhone?: string;
   phonePublic?: boolean;
-  language?: 'ru' | 'en';
+  language?: AppLanguage;
 }
 
 export interface AuthSession {

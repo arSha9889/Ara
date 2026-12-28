@@ -1,7 +1,7 @@
 import { WorkspaceIcon as Icon } from '../../../components/WorkspaceIcon.jsx';
 import { SUPPORTED_LANGUAGES } from '../../../i18n/copy.js';
 
-const COLOR_PALETTES = ['green', 'cyan', 'yellow', 'orange'];
+const COLOR_PALETTES = ['green', 'cyan', 'yellow', 'orange', 'newYear'];
 
 function LanguageFlag({ flag }) {
   if (flag === 'ru') {

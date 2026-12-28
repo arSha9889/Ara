@@ -1,4 +1,8 @@
-import { completeRegistration } from '../src/features/auth/api/authApi';
+import {
+  completeRegistration,
+  startEmailVerification,
+  startPasswordReset,
+} from '../src/features/auth/api/authApi';
 import { registrationCountryOptions } from '../src/features/auth/registrationCountry';
 import { apiClient } from '../src/infrastructure/http/apiClient';
 
@@ -32,7 +36,7 @@ test('sends the country explicitly selected for registration instead of GLOBAL',
     password: 'password123',
     displayName: '  Ara Chat  ',
     deviceId: 'android-device-1',
-    language: 'en',
+    language: 'kk',
     country: 'KZ',
   });
 
@@ -44,7 +48,7 @@ test('sends the country explicitly selected for registration instead of GLOBAL',
       username: 'arachat',
       password: 'password123',
       device_id: 'android-device-1',
-      language: 'en',
+      language: 'kk',
       registration_country: 'KZ',
       design_theme: 'halo',
       display_name: 'Ara Chat',
@@ -53,6 +57,22 @@ test('sends the country explicitly selected for registration instead of GLOBAL',
       accepted_terms: true,
       accepted_privacy_policy: true,
     },
+  });
+});
+
+test('sends Kazakh when starting e-mail verification and password recovery', async () => {
+  await startEmailVerification('  ara@example.com ', 'android-device-1', 'kk');
+  await startPasswordReset('  ara@example.com ', 'android-device-1', 'kk');
+
+  expect(request).toHaveBeenNthCalledWith(1, '/api/auth/email-verification/start', {
+    method: 'POST',
+    requiresAuth: false,
+    body: { email: 'ara@example.com', device_id: 'android-device-1', language: 'kk' },
+  });
+  expect(request).toHaveBeenNthCalledWith(2, '/api/auth/password/reset/start', {
+    method: 'POST',
+    requiresAuth: false,
+    body: { email: 'ara@example.com', device_id: 'android-device-1', language: 'kk' },
   });
 });
 

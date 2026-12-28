@@ -5,6 +5,7 @@ import { PermissionsAndroid } from 'react-native';
 import {
   markMessagesRead,
   sendMediaMessage,
+  sendStickerMessage,
   sendTextMessage,
   togglePinMessage,
   uploadChatAttachment,
@@ -24,6 +25,7 @@ const mockRecordChatVideoNote = recordChatVideoNote as jest.Mock;
 const mockMarkMessagesRead = markMessagesRead as jest.Mock;
 const mockRequestMultiple = PermissionsAndroid.requestMultiple as jest.Mock;
 const mockSendMediaMessage = sendMediaMessage as jest.Mock;
+const mockSendStickerMessage = sendStickerMessage as jest.Mock;
 const mockSelectChatMediaFromLibrary = selectChatMediaFromLibrary as jest.Mock;
 const mockSendTextMessage = sendTextMessage as jest.Mock;
 const mockTogglePinMessage = togglePinMessage as jest.Mock;
@@ -118,6 +120,7 @@ jest.mock('react-native', () => {
     PermissionsAndroid: {
       PERMISSIONS: {
         CAMERA: 'CAMERA',
+        READ_EXTERNAL_STORAGE: 'READ_EXTERNAL_STORAGE',
         READ_MEDIA_IMAGES: 'READ_MEDIA_IMAGES',
         READ_MEDIA_VIDEO: 'READ_MEDIA_VIDEO',
         READ_MEDIA_VISUAL_USER_SELECTED: 'READ_MEDIA_VISUAL_USER_SELECTED',
@@ -129,6 +132,7 @@ jest.mock('react-native', () => {
     },
     Platform: {
       OS: 'android',
+      Version: 35,
       select: (options: Record<string, unknown>) => options.android ?? options.default,
     },
     Pressable: 'Pressable',
@@ -163,6 +167,7 @@ jest.mock('../src/features/chats/api/chatApi', () => ({
   getMessages: (...args: unknown[]) => mockGetMessages(...args),
   markMessagesRead: jest.fn(),
   sendMediaMessage: jest.fn(),
+  sendStickerMessage: jest.fn(),
   sendTextMessage: jest.fn(),
   toggleMessageReaction: jest.fn(),
   togglePinMessage: jest.fn(),
@@ -295,6 +300,7 @@ async function renderChatScreen(messages: ChatMessage[]): Promise<ReturnType<typ
   mockRecordChatVideoNote.mockReset();
   mockRequestMultiple.mockReset();
   mockSendMediaMessage.mockReset();
+  mockSendStickerMessage.mockReset();
   mockSelectChatMediaFromLibrary.mockReset();
   mockSendTextMessage.mockReset();
   mockStartCall.mockReset();
@@ -307,6 +313,7 @@ async function renderChatScreen(messages: ChatMessage[]): Promise<ReturnType<typ
   mockGetChat.mockResolvedValue({ pinned_message: null });
   mockMarkMessagesRead.mockResolvedValue([]);
   mockSendTextMessage.mockResolvedValue({ id: 'reply-message' });
+  mockSendStickerMessage.mockResolvedValue(ownTextMessage('sticker-message', 'sent'));
   mockStartCall.mockResolvedValue(undefined);
   mockStartVideoCall.mockResolvedValue(undefined);
   mockTogglePinMessage.mockResolvedValue({ pinned_message: null, pinned_message_id: null });
@@ -434,7 +441,13 @@ test('keeps the edit form above the Android keyboard without a bottom sheet bord
     messageActionsModal?.findByProps({ accessibilityLabel: 'editMessagePlaceholder' }).props.autoFocus,
   ).toBe(true);
 
-  const sheet = messageActionsModal?.findByType('LiquidGlassView' as never);
+  const sheet = messageActionsModal
+    ?.findAllByType('View' as never)
+    .find(node => {
+      const style = flattenedStyle(node.props.style);
+      return style.borderBottomWidth === 0 && style.overflow === 'hidden';
+    });
+  expect(sheet).toBeDefined();
   expect(flattenedStyle(sheet?.props.style)).toMatchObject({
     borderBottomWidth: 0,
     overflow: 'hidden',
@@ -594,6 +607,76 @@ test('selects an item from the internal media library into a private draft', asy
   await act(async () => {
     component.unmount();
   });
+});
+
+test('requests legacy media permission on Android 8 through 12', async () => {
+  const { Platform } = jest.requireMock('react-native') as {
+    Platform: { Version: number };
+  };
+  Platform.Version = 32;
+  const component = await renderChatScreen([ownTextMessage('message-1', 'sent')]);
+  mockRequestMultiple.mockResolvedValue({ READ_EXTERNAL_STORAGE: 'granted' });
+  mockGetRecentChatMedia.mockResolvedValue([]);
+
+  act(() => {
+    component.root
+      .findAllByProps({ accessibilityLabel: 'addAttachment' })
+      .find(node => node.props.accessibilityRole === 'button')
+      ?.props.onPress();
+  });
+  await act(async () => {
+    component.root
+      .findAllByProps({ accessibilityLabel: 'attachmentMedia' })
+      .find(node => node.props.accessibilityRole === 'button')
+      ?.props.onPress();
+    await settleAsyncWork();
+  });
+
+  expect(mockRequestMultiple).toHaveBeenCalledWith(['READ_EXTERNAL_STORAGE']);
+  expect(mockGetRecentChatMedia).toHaveBeenCalledWith();
+
+  await act(async () => {
+    component.unmount();
+  });
+  Platform.Version = 35;
+});
+
+test('does not request Android 14 partial-media permission on Android 13', async () => {
+  const { Platform } = jest.requireMock('react-native') as {
+    Platform: { Version: number };
+  };
+  Platform.Version = 33;
+  const component = await renderChatScreen([ownTextMessage('message-1', 'sent')]);
+  mockRequestMultiple.mockResolvedValue({
+    READ_MEDIA_IMAGES: 'granted',
+    READ_MEDIA_VIDEO: 'granted',
+  });
+  mockGetRecentChatMedia.mockResolvedValue([]);
+
+  act(() => {
+    component.root
+      .findAllByProps({ accessibilityLabel: 'addAttachment' })
+      .find(node => node.props.accessibilityRole === 'button')
+      ?.props.onPress();
+  });
+  await act(async () => {
+    component.root
+      .findAllByProps({ accessibilityLabel: 'attachmentMedia' })
+      .find(node => node.props.accessibilityRole === 'button')
+      ?.props.onPress();
+    await settleAsyncWork();
+  });
+
+  expect(mockRequestMultiple).toHaveBeenCalledWith([
+    'READ_MEDIA_IMAGES',
+    'READ_MEDIA_VIDEO',
+  ]);
+  expect(mockGetRecentChatMedia).toHaveBeenCalledWith();
+
+  await act(async () => {
+    component.unmount();
+  });
+  Platform.Version = 35;
 });
 
 test('opens explicit voice and video-note choices from one recording control', async () => {
@@ -758,6 +841,26 @@ test('sends a text reply with the selected source message ID', async () => {
   });
 });
 
+test('opens the sticker picker and sends the selected sticker through the chat endpoint', async () => {
+  const component = await renderChatScreen([]);
+
+  act(() => {
+    component.root.findByProps({ accessibilityLabel: 'openStickers' }).props.onPress();
+  });
+  await act(async () => {
+    component.root.findAllByProps({ accessibilityLabel: 'sendSticker' })[0].props.onPress();
+    await settleAsyncWork();
+  });
+
+  expect(mockSendStickerMessage).toHaveBeenCalledWith('chat-1', 'ara-alt', {
+    replyToMessageId: undefined,
+  });
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
 test('uses a friendly attachment label in a reply instead of the technical file name', async () => {
   const technicalVoiceName = 'voice-1791120270447.m4a';
   const voiceMessage: ChatMessage = {
@@ -782,6 +885,27 @@ test('uses a friendly attachment label in a reply instead of the technical file 
 
   expect(component.root.findByProps({ children: 'chatVoice' })).toBeDefined();
   expect(() => component.root.findByProps({ children: technicalVoiceName })).toThrow();
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
+test('renders a known sticker image instead of its technical ID', async () => {
+  const stickerMessage: ChatMessage = {
+    ...ownTextMessage('sticker-message', 'sent'),
+    payload: 'ara-new-year-greetings',
+    type: 'sticker',
+  };
+  const component = await renderChatScreen([stickerMessage]);
+
+  expect(component.root.findByProps({ accessibilityLabel: 'stickerNewYearGreetings' })).toBeDefined();
+  expect(component.root.findAllByType('Image' as never)).toHaveLength(1);
+  expect(
+    component.root
+      .findAllByType('Text' as never)
+      .some(node => node.children.join('') === 'ara-new-year-greetings'),
+  ).toBe(false);
 
   await act(async () => {
     component.unmount();

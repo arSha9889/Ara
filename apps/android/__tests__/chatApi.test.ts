@@ -18,6 +18,7 @@ import {
   removeGroupMember,
   revokeGroupInvite,
   sendMediaMessage,
+  sendStickerMessage,
   sendTextMessage,
   transferGroupOwnership,
   togglePinMessage,
@@ -152,6 +153,23 @@ test('sends reply target IDs for text and media messages', async () => {
       media_name: upload.media_name,
       media_mime_type: upload.media_mime_type,
       media_size_bytes: upload.media_size_bytes,
+      reply_to_message_id: 'source-1',
+    },
+  });
+});
+
+test('sends a sticker ID through the existing message endpoint', async () => {
+  request.mockResolvedValue({ id: 'message-1' });
+
+  await sendStickerMessage('chat-1', 'ara-new-year-greetings', {
+    replyToMessageId: 'source-1',
+  });
+
+  expect(request).toHaveBeenCalledWith('/api/chats/chat-1/messages', {
+    method: 'POST',
+    body: {
+      text: 'ara-new-year-greetings',
+      type: 'sticker',
       reply_to_message_id: 'source-1',
     },
   });

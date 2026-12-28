@@ -9,8 +9,23 @@ import { AraFooter } from '../components/AraFooter.jsx';
 import { AraProductPreview } from '../components/AraProductPreview.jsx';
 import { getPublishedProjectNews } from '../api/projectNewsApi.js';
 
+const NEW_YEAR_TARGET = new Date(2027, 0, 1).getTime();
+
 function isPlatformAvailable(platform) {
   return platform.groups.some((group) => group.channels.some((channel) => channel.href));
+}
+
+function getNewYearCountdown() {
+  const remaining = Math.max(NEW_YEAR_TARGET - Date.now(), 0);
+  const totalSeconds = Math.floor(remaining / 1000);
+
+  return {
+    isComplete: totalSeconds === 0,
+    days: Math.floor(totalSeconds / 86_400),
+    hours: Math.floor((totalSeconds % 86_400) / 3_600),
+    minutes: Math.floor((totalSeconds % 3_600) / 60),
+    seconds: totalSeconds % 60,
+  };
 }
 
 export function LandingPage() {
@@ -18,6 +33,7 @@ export function LandingPage() {
   const { hash } = useLocation();
   const [news, setNews] = useState([]);
   const [newsStatus, setNewsStatus] = useState('loading');
+  const [newYearCountdown, setNewYearCountdown] = useState(getNewYearCountdown);
   const [isDonationDialogOpen, setIsDonationDialogOpen] = useState(false);
   const [donationCopyState, setDonationCopyState] = useState('idle');
   const donationTriggerRef = useRef(null);
@@ -39,6 +55,15 @@ export function LandingPage() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     section.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
   }, [hash]);
+
+  useEffect(() => {
+    if (newYearCountdown.isComplete) return undefined;
+
+    const updateCountdown = () => setNewYearCountdown(getNewYearCountdown());
+    const intervalId = window.setInterval(updateCountdown, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [newYearCountdown.isComplete]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -148,6 +173,36 @@ export function LandingPage() {
             <p className="ara-hero-note"><Icon name="shield" size={16} />{t('comet.heroNote')}</p>
           </div>
           <AraProductPreview />
+        </section>
+
+        <section className="ara-new-year" aria-labelledby="new-year-title">
+          <div className="ara-new-year-copy">
+            <p className="ara-overline">{t('comet.newYearKicker')}</p>
+            <h2 id="new-year-title">{t(newYearCountdown.isComplete ? 'comet.newYearCompleteTitle' : 'comet.newYearTitle')}</h2>
+            <p>{t(newYearCountdown.isComplete ? 'comet.newYearCompleteText' : 'comet.newYearText')}</p>
+          </div>
+          {!newYearCountdown.isComplete ? (
+            <div className="ara-new-year-countdown-wrap">
+              <div className="ara-new-year-date">
+                <Icon name="sparkles" size={19} />
+                <p>{t('comet.newYearCountdownLabel')}</p>
+                <time dateTime="2027-01-01T00:00:00">{t('comet.newYearDate')}</time>
+              </div>
+              <dl className="ara-new-year-countdown" aria-label={t('comet.newYearCountdownLabel')}>
+                {[
+                  ['days', 'comet.newYearDays'],
+                  ['hours', 'comet.newYearHours'],
+                  ['minutes', 'comet.newYearMinutes'],
+                  ['seconds', 'comet.newYearSeconds'],
+                ].map(([unit, labelKey]) => (
+                  <div key={unit}>
+                    <dt>{t(labelKey)}</dt>
+                    <dd>{String(newYearCountdown[unit]).padStart(2, '0')}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
         </section>
 
         <section className="ara-platform-strip" aria-label={t('onboarding.downloadPlatformsLabel')}>

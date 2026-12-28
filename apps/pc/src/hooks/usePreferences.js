@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { localeFromSystem } from '../i18n/copy.js';
 
 const STORAGE_KEY = 'arachat-desktop-preferences';
-const COLOR_PALETTES = new Set(['green', 'cyan', 'yellow', 'orange']);
+const COLOR_PALETTES = new Set(['green', 'cyan', 'yellow', 'orange', 'newYear']);
 
 function readPreferences() {
   const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

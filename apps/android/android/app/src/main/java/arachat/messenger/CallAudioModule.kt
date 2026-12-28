@@ -6,6 +6,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.facebook.react.bridge.Arguments
@@ -30,6 +31,7 @@ class CallAudioModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
     .build()
   private var audioSessionActive = false
   private var previousAudioMode = AudioManager.MODE_NORMAL
+  private var legacySelectedRouteId: String? = null
 
   private val audioDeviceCallback = object : AudioDeviceCallback() {
     override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = emitRoutesChanged()
@@ -74,7 +76,7 @@ class CallAudioModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
     }
 
     val device = availableCommunicationDevices().firstOrNull { it.id.toString() == routeId }
-    if (device == null || !audioManager.setCommunicationDevice(device)) {
+    if (device == null || !selectCommunicationDevice(device)) {
       promise.reject("AUDIO_ROUTE_UNAVAILABLE", "Выбранное аудиоустройство недоступно.")
       return
     }
@@ -106,7 +108,7 @@ class CallAudioModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
       return
     }
 
-    audioManager.clearCommunicationDevice()
+    clearCommunicationDevice()
     audioManager.abandonAudioFocusRequest(audioFocusRequest)
     audioManager.mode = previousAudioMode
     audioSessionActive = false
@@ -119,14 +121,73 @@ class CallAudioModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
       ?: routes.firstOrNull { routeKind(it) == ROUTE_EARPIECE }
 
     if (preferredDevice != null) {
-      audioManager.setCommunicationDevice(preferredDevice)
+      selectCommunicationDevice(preferredDevice)
     } else {
-      audioManager.clearCommunicationDevice()
+      clearCommunicationDevice()
     }
   }
 
+  private fun selectCommunicationDevice(device: AudioDeviceInfo): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      audioManager.setCommunicationDevice(device)
+    } else {
+      selectLegacyCommunicationDevice(device)
+    }
+
+  private fun clearCommunicationDevice() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      audioManager.clearCommunicationDevice()
+    } else {
+      clearLegacyCommunicationDevice()
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun selectLegacyCommunicationDevice(device: AudioDeviceInfo): Boolean {
+    return try {
+      when (routeKind(device)) {
+        ROUTE_BLUETOOTH -> {
+          if (!audioManager.isBluetoothScoAvailableOffCall) {
+            return false
+          }
+          audioManager.isSpeakerphoneOn = false
+          audioManager.startBluetoothSco()
+          audioManager.isBluetoothScoOn = true
+        }
+        ROUTE_EARPIECE,
+        ROUTE_WIRED -> {
+          audioManager.stopBluetoothSco()
+          audioManager.isBluetoothScoOn = false
+          audioManager.isSpeakerphoneOn = false
+        }
+        ROUTE_SPEAKER -> {
+          audioManager.stopBluetoothSco()
+          audioManager.isBluetoothScoOn = false
+          audioManager.isSpeakerphoneOn = true
+        }
+        else -> return false
+      }
+      legacySelectedRouteId = device.id.toString()
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun clearLegacyCommunicationDevice() {
+    audioManager.stopBluetoothSco()
+    audioManager.isBluetoothScoOn = false
+    audioManager.isSpeakerphoneOn = false
+    legacySelectedRouteId = null
+  }
+
   private fun availableCommunicationDevices(): List<AudioDeviceInfo> =
-    audioManager.availableCommunicationDevices.filter { routeKind(it) != null }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      audioManager.availableCommunicationDevices.filter { routeKind(it) != null }
+    } else {
+      audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { routeKind(it) != null }
+    }
 
   private fun routeKind(device: AudioDeviceInfo): String? = when (device.type) {
     AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> ROUTE_EARPIECE
@@ -142,7 +203,12 @@ class CallAudioModule(reactContext: ReactApplicationContext) : ReactContextBaseJ
 
   private fun audioSessionToWritableMap(): WritableMap = Arguments.createMap().apply {
     putArray("routes", routesToWritableArray())
-    audioManager.communicationDevice?.let { putString("selectedRouteId", it.id.toString()) }
+    val selectedRouteId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      audioManager.communicationDevice?.id?.toString()
+    } else {
+      legacySelectedRouteId
+    }
+    selectedRouteId?.let { putString("selectedRouteId", it) }
   }
 
   private fun routesToWritableArray(): WritableArray = Arguments.createArray().apply {

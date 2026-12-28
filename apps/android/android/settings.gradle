@@ -24,4 +24,6 @@ dependencyResolutionManagement {
 extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
 rootProject.name = 'arachat.messenger'
 include ':app'
+include ':react-native-webrtc'
+project(':react-native-webrtc').projectDir = file('../../../node_modules/react-native-webrtc/android')
 includeBuild('../../../node_modules/@react-native/gradle-plugin')

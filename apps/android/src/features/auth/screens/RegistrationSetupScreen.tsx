@@ -23,10 +23,11 @@ interface RegistrationSetupScreenProps {
 
 const languageOptions: readonly {
   code: AppLanguage;
-  labelKey: 'languageRussian' | 'languageEnglish';
+  labelKey: 'languageRussian' | 'languageEnglish' | 'languageKazakh';
 }[] = [
   { code: 'ru', labelKey: 'languageRussian' },
   { code: 'en', labelKey: 'languageEnglish' },
+  { code: 'kk', labelKey: 'languageKazakh' },
 ];
 
 export function RegistrationSetupScreen({ onBack, onContinue }: RegistrationSetupScreenProps) {
@@ -118,6 +119,7 @@ export function RegistrationSetupScreen({ onBack, onContinue }: RegistrationSetu
 
             return (
               <Pressable
+                accessibilityLabel={t(option.labelKey)}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
                 key={option.code}

@@ -24,7 +24,7 @@ export function IconButton({
   size = 48,
   tone = 'default',
 }: IconButtonProps) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
@@ -39,6 +39,7 @@ export function IconButton({
       style={({ pressed }) => [
         styles.button,
         { height: Math.max(size, 48), width: Math.max(size, 48) },
+        palette === 'newYear' && tone === 'default' && styles.newYearButton,
         tone === 'media' && styles.media,
         tone === 'primary' && styles.primary,
         disabled && styles.disabled,
@@ -85,6 +86,11 @@ function createStyles(colors: AppColors) {
   },
   pressed: {
     backgroundColor: colors.surfacePressed,
+  },
+  newYearButton: {
+    borderColor: colors.borderInteractive,
+    borderRadius: 18,
+    borderWidth: 1,
   },
   mediaPressed: {
     opacity: 0.78,

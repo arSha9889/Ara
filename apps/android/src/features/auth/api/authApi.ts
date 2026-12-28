@@ -1,5 +1,6 @@
 import { apiClient } from '../../../infrastructure/http/apiClient';
 import type { AuthSession, SessionUser } from '../../../infrastructure/storage/sessionStore';
+import { isAppLanguage, type AppLanguage } from '../../../localization/language';
 import { normalizeDisplayName } from '../../profile/displayName';
 import type { RegistrationCountry } from '../registrationCountry';
 
@@ -41,7 +42,7 @@ export interface RegistrationInput {
   password: string;
   displayName: string;
   deviceId: string;
-  language: 'ru' | 'en';
+  language: AppLanguage;
   country: RegistrationCountry;
 }
 
@@ -59,10 +60,7 @@ export function toSessionUser(user: ApiUser): SessionUser {
     avatarRef: user.profile?.avatar_ref,
     optionalPhone: user.profile?.optional_phone ?? undefined,
     phonePublic: user.profile?.phone_public,
-    language:
-      user.profile?.language === 'ru' || user.profile?.language === 'en'
-        ? user.profile.language
-        : undefined,
+    language: isAppLanguage(user.profile?.language) ? user.profile.language : undefined,
   };
 }
 
@@ -91,7 +89,7 @@ export async function loginWithPassword(
 export async function startEmailVerification(
   email: string,
   deviceId: string,
-  language: 'ru' | 'en',
+  language: AppLanguage,
 ): Promise<EmailVerificationStartResponse> {
   return apiClient.request<EmailVerificationStartResponse>('/api/auth/email-verification/start', {
     method: 'POST',
@@ -141,7 +139,7 @@ export async function completeRegistration(input: RegistrationInput): Promise<Au
 export async function startPasswordReset(
   email: string,
   deviceId: string,
-  language: 'ru' | 'en',
+  language: AppLanguage,
 ): Promise<void> {
   await apiClient.request('/api/auth/password/reset/start', {
     method: 'POST',

@@ -14,6 +14,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore.Files.FileColumns
 import android.provider.MediaStore
@@ -75,7 +76,7 @@ class MediaModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
   @ReactMethod
   fun pickPhoto(promise: Promise) {
     launchPicker(
-      Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*"),
+      photoPickerIntent(),
       PHOTO_PICKER_REQUEST_CODE,
       attachmentKind = AttachmentKind.PHOTO,
       promise = promise,
@@ -127,7 +128,7 @@ class MediaModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
         FileColumns.DATE_MODIFIED,
         FileColumns.MEDIA_TYPE,
       )
-      val mediaCollection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+      val mediaCollection = mediaCollectionUri()
       val selection = "${FileColumns.MEDIA_TYPE} IN (?, ?)"
       val selectionArgs = arrayOf(
         FileColumns.MEDIA_TYPE_IMAGE.toString(),
@@ -214,7 +215,7 @@ class MediaModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
       }
 
       val target = File(draftsDirectory(), "voice-${UUID.randomUUID()}.m4a")
-      val recorder = MediaRecorder(reactApplicationContext)
+      val recorder = createMediaRecorder()
       try {
         recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
         recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -742,6 +743,32 @@ class MediaModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
     }
   }
 
+  private fun createMediaRecorder(): MediaRecorder =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      MediaRecorder(reactApplicationContext)
+    } else {
+      @Suppress("DEPRECATION")
+      MediaRecorder()
+    }
+
+  private fun photoPickerIntent(): Intent =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+    } else {
+      Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("image/*")
+        .putExtra(Intent.EXTRA_MIME_TYPES, PHOTO_MIME_TYPES.toTypedArray())
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+  private fun mediaCollectionUri(): Uri =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+    } else {
+      MediaStore.Files.getContentUri("external")
+    }
+
   private fun copySelectedAttachment(source: Uri, attachmentKind: AttachmentKind) = Arguments.createMap().apply {
     val mimeType = resolvedMimeType(source, attachmentKind)
     if (mimeType !in attachmentKind.supportedMimeTypes) {
@@ -1059,19 +1086,30 @@ class MediaModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaM
 
   private fun extensionForMime(mimeType: String): String = EXTENSIONS_BY_MIME_TYPE[normalizedMimeType(mimeType)] ?: ""
 
-  private fun hasMediaLibraryPermission(): Boolean =
-    ContextCompat.checkSelfPermission(
+  private fun hasMediaLibraryPermission(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      return ContextCompat.checkSelfPermission(
+        reactApplicationContext,
+        Manifest.permission.READ_EXTERNAL_STORAGE,
+      ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    val hasFullMediaAccess = ContextCompat.checkSelfPermission(
       reactApplicationContext,
       Manifest.permission.READ_MEDIA_IMAGES,
     ) == PackageManager.PERMISSION_GRANTED ||
       ContextCompat.checkSelfPermission(
         reactApplicationContext,
         Manifest.permission.READ_MEDIA_VIDEO,
-      ) == PackageManager.PERMISSION_GRANTED ||
-      ContextCompat.checkSelfPermission(
-        reactApplicationContext,
-        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
       ) == PackageManager.PERMISSION_GRANTED
+    return hasFullMediaAccess || (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        ContextCompat.checkSelfPermission(
+          reactApplicationContext,
+          Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        ) == PackageManager.PERMISSION_GRANTED
+      )
+  }
 
   private fun mediaRoot(): File = File(reactApplicationContext.cacheDir, MEDIA_CACHE_DIRECTORY)
 

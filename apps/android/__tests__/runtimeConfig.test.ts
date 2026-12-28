@@ -71,6 +71,12 @@ describe('Android build metadata', () => {
     expect(androidInstallSource('ru.vk.store.beta')).toBe('direct');
   });
 
+  it('recognizes RuStore without an API 33+ file-install marker', () => {
+    appConfig.installSource = { installerPackageName: 'ru.vk.store' };
+
+    expect(androidInstallSource('ru.vk.store')).toBe('rustore');
+  });
+
   it('uses direct only for Android file installs and keeps all other sources unknown', () => {
     appConfig.installSource = { isFileInstall: true };
     expect(androidInstallSource(null)).toBe('direct');

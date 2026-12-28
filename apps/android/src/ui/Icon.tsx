@@ -31,6 +31,7 @@ export type IconName =
   | 'send'
   | 'settings'
   | 'speaker'
+  | 'sticker'
   | 'stop'
   | 'video'
   | 'videoOff'
@@ -84,6 +85,7 @@ export function Icon({ name, size = 24, color }: IconProps) {
       {name === 'send' ? <Path {...common} d="m20 4-7.1 16-2.3-6.6L4 11.1 20 4Z" /> : null}
       {name === 'settings' ? <><Circle {...common} cx="12" cy="12" r="3" /><Path {...common} d="M19.4 13.3a7.9 7.9 0 0 0 .1-2.6l2-1.5-2-3.4-2.4 1a8 8 0 0 0-2.2-1.3L14.6 3h-4l-.3 2.5a8 8 0 0 0-2.2 1.3l-2.4-1-2 3.4 2 1.5a7.9 7.9 0 0 0 .1 2.6l-2 1.5 2 3.4 2.4-1a8 8 0 0 0 2.2 1.3l.3 2.5h4l.3-2.5a8 8 0 0 0 2.2-1.3l2.4 1 2-3.4-2-1.5Z" /></> : null}
       {name === 'speaker' ? <><Path {...common} d="M4.5 9.3h3.3l4.2-3.4v12.2l-4.2-3.4H4.5V9.3Z" /><Path {...common} d="M15.2 9a4.2 4.2 0 0 1 0 6M17.8 6.5a7.6 7.6 0 0 1 0 11" /></> : null}
+      {name === 'sticker' ? <><Path {...common} d="M5 4.5h14v10.1L14.6 19H5z" /><Path {...common} d="M14.6 19v-4.4H19" /><Circle {...common} cx="9" cy="9.5" r=".8" /><Circle {...common} cx="14.8" cy="9.5" r=".8" /><Path {...common} d="M8.5 13.2c1.1.9 2.1 1.3 3.5 1.3 1.2 0 2.3-.4 3.1-1.1" /></> : null}
       {name === 'stop' ? <Path fill={resolvedColor} stroke="none" d="M7 7h10v10H7z" /> : null}
       {name === 'video' ? <><Path {...common} d="M4 7h10.5v10H4z" /><Path {...common} d="m14.5 10 5-3v10l-5-3" /></> : null}
       {name === 'videoOff' ? <><Path {...common} d="M4 7h10.5v10H4z" /><Path {...common} d="m14.5 10 5-3v10l-5-3" /><Path {...common} d="m4 4 16 16" /></> : null}

@@ -6,6 +6,7 @@ import {
   Alert,
   Animated,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -20,6 +21,7 @@ import { authErrorKey } from '../../auth/authError';
 import { useSession } from '../../auth/session/useSession';
 import { ApiError } from '../../../infrastructure/http/apiClient';
 import { useI18n } from '../../../localization/I18nProvider';
+import type { TranslationKey } from '../../../localization/messages';
 import { useRealtime } from '../../realtime/RealtimeProvider';
 import { motion, radii, spacing, type AppColors } from '../../../theme/theme';
 import { useTheme, useThemedStyles } from '../../../theme/ThemeProvider';
@@ -37,6 +39,7 @@ import {
   getMessages,
   markMessagesRead,
   sendMediaMessage,
+  sendStickerMessage,
   sendTextMessage,
   toggleMessageReaction,
   togglePinMessage,
@@ -64,6 +67,7 @@ import {
 } from '../components/ChatAttachmentContent';
 import { ChatAvatar } from '../components/ChatAvatar';
 import { ChatDateSeparator } from '../components/ChatDateSeparator';
+import { StickerPicker } from '../components/StickerPicker';
 import {
   discardChatAttachmentDraft,
   pickChatDocument,
@@ -72,6 +76,7 @@ import {
   type PickedChatAttachment,
 } from '../media/mediaClient';
 import { mergeChatMessages, upsertChatMessage } from '../messageState';
+import { stickerById, stickerName } from '../stickers';
 
 export interface GroupChatRouteParams {
   chatId: string;
@@ -92,7 +97,12 @@ interface PhotoViewerState {
 function messagePreview(
   message: Pick<ChatPreviewMessage, 'payload' | 'type'>,
   copy: AttachmentPresentationCopy,
+  t: (key: TranslationKey) => string,
 ): string {
+  if (message.type === 'sticker') {
+    return stickerName(message.payload, t);
+  }
+
   return message.payload || attachmentLabel(message.type, copy);
 }
 
@@ -116,6 +126,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
   const [isSending, setIsSending] = useState(false);
   const [isPickingAttachment, setIsPickingAttachment] = useState(false);
   const [isAttachmentPickerVisible, setIsAttachmentPickerVisible] = useState(false);
+  const [isStickerPickerVisible, setIsStickerPickerVisible] = useState(false);
   const [selectedAttachment, setSelectedAttachment] = useState<PickedChatAttachment | null>(null);
   const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
   const [replyToMessage, setReplyToMessage] = useState<ChatMessage | null>(null);
@@ -138,6 +149,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
       attachment: t('chatsAttachment'),
       file: t('chatFile'),
       photo: t('chatPhoto'),
+      sticker: t('chatSticker'),
       video: t('chatVideo'),
       videoNote: t('chatVideoNote'),
       voice: t('chatVoice'),
@@ -424,6 +436,34 @@ export function GroupChatScreen({ navigation, route }: Props) {
     }
   }
 
+  async function handleStickerSelect(stickerId: string): Promise<boolean> {
+    if (!group?.can_post || isSending || selectedAttachment) {
+      return false;
+    }
+
+    setError('');
+    setIsSending(true);
+    try {
+      const replyToMessageId = replyToMessage?.id;
+      const message = await sendStickerMessage(route.params.chatId, stickerId, {
+        replyToMessageId,
+      });
+      setMessages(current => upsertChatMessage(current, message));
+      setReplyToMessage(current =>
+        current?.id === replyToMessageId ? null : current,
+      );
+      requestAnimationFrame(() =>
+        messageList.current?.scrollToEnd({ animated: true }),
+      );
+      return true;
+    } catch (nextError) {
+      setError(t(authErrorKey(nextError)));
+      return false;
+    } finally {
+      setIsSending(false);
+    }
+  }
+
   async function selectAttachment(
     picker: () => Promise<PickedChatAttachment | null>,
   ): Promise<void> {
@@ -588,7 +628,14 @@ export function GroupChatScreen({ navigation, route }: Props) {
     const isFile = !item.deleted_at && item.type === 'file' && Boolean(item.media_url);
     const isVoice = !item.deleted_at && item.type === 'voice' && Boolean(item.media_url);
     const isVideoNote = !item.deleted_at && item.type === 'video_note' && Boolean(item.media_url);
-    const messageText = item.deleted_at ? t('messageDeleted') : item.payload;
+    const isStickerMessage = !item.deleted_at && item.type === 'sticker';
+    const sticker = isStickerMessage ? stickerById(item.payload) : null;
+    const stickerLabel = isStickerMessage ? stickerName(item.payload, t) : '';
+    const messageText = item.deleted_at
+      ? t('messageDeleted')
+      : isStickerMessage
+        ? ''
+        : item.payload;
 
     return (
       <View style={[styles.messageRow, isOwn && styles.messageRowOwn]}>
@@ -603,7 +650,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
         <View style={styles.messageContent}>
           <Pressable
             accessibilityHint={!item.deleted_at ? t('messageActions') : undefined}
-            accessibilityLabel={messageText || attachmentLabel(item.type, attachmentCopy)}
+            accessibilityLabel={stickerLabel || messageText || attachmentLabel(item.type, attachmentCopy)}
             accessibilityRole={!item.deleted_at ? 'button' : undefined}
             delayLongPress={350}
             disabled={Boolean(item.deleted_at)}
@@ -611,6 +658,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
             style={({ pressed }) => [
               styles.messageBubble,
               isOwn ? styles.messageBubbleOwn : styles.messageBubbleOther,
+              isStickerMessage && styles.messageBubbleSticker,
               highlightedMessageId === item.id && styles.messageBubbleHighlighted,
               pressed && !item.deleted_at && styles.messageBubblePressed,
             ]}
@@ -622,7 +670,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
                 <View style={styles.replyPreviewCopy}>
                   <Text numberOfLines={1} style={[styles.replyPreviewAuthor, isOwn && styles.replyPreviewAuthorOwn]}>{replyAuthor}</Text>
                   <Text numberOfLines={1} style={[styles.replyPreviewText, isOwn && styles.replyPreviewTextOwn]}>
-                    {replyTo.deleted_at ? t('messageDeleted') : messagePreview(replyTo, attachmentCopy)}
+                    {replyTo.deleted_at ? t('messageDeleted') : messagePreview(replyTo, attachmentCopy, t)}
                   </Text>
                 </View>
               </View>
@@ -632,11 +680,13 @@ export function GroupChatScreen({ navigation, route }: Props) {
             {isFile && item.media_url ? <ChatFileAttachment mediaSizeBytes={item.media_size_bytes} mediaUrl={item.media_url} mimeType={item.media_mime_type} /> : null}
             {isVoice && item.media_url ? <ChatVoiceAttachment durationSeconds={item.duration_seconds} mediaUrl={item.media_url} mimeType={item.media_mime_type} /> : null}
             {isVideoNote && item.media_url ? <ChatVideoNoteAttachment durationSeconds={item.duration_seconds} mediaUrl={item.media_url} mimeType={item.media_mime_type} /> : null}
+            {sticker ? <Image accessible={false} source={sticker.image} style={styles.stickerImage} /> : null}
+            {isStickerMessage && !sticker ? <Text style={styles.unavailableStickerText}>{stickerLabel}</Text> : null}
             {messageText ? <Text style={[styles.messageText, isOwn && styles.messageTextOwn, item.deleted_at && styles.deletedMessageText]}>{messageText}</Text> : null}
             <View style={styles.messageMeta}>
               {item.is_pinned ? <Icon color={isOwn ? colors.onAccent : colors.accent} name="pin" size={13} /> : null}
-              {item.edited_at ? <Text style={[styles.messageMetaText, isOwn && styles.messageMetaTextOwn]}>{t('messageEdited')}</Text> : null}
-              <Text style={[styles.messageMetaText, isOwn && styles.messageMetaTextOwn]}>{formatConversationTime(item.created_at, language)}</Text>
+              {item.edited_at ? <Text style={[styles.messageMetaText, isOwn && !isStickerMessage && styles.messageMetaTextOwn, isStickerMessage && styles.messageMetaTextSticker]}>{t('messageEdited')}</Text> : null}
+              <Text style={[styles.messageMetaText, isOwn && !isStickerMessage && styles.messageMetaTextOwn, isStickerMessage && styles.messageMetaTextSticker]}>{formatConversationTime(item.created_at, language)}</Text>
             </View>
           </Pressable>
           {!item.deleted_at && item.reactions.length > 0 ? (
@@ -705,7 +755,7 @@ export function GroupChatScreen({ navigation, route }: Props) {
           <IconButton accessibilityLabel={t('groupDetails')} icon="groups" onPress={() => navigation.navigate('GroupDetails', { chatId: route.params.chatId })} />
         </View>
 
-        {pinnedMessage ? <View style={[sharedStyles.glassCard, styles.pinnedMessage]}><Icon color={colors.accent} name="pin" size={18} /><Text numberOfLines={1} style={styles.pinnedMessageText}>{messagePreview(pinnedMessage, attachmentCopy)}</Text></View> : null}
+        {pinnedMessage ? <View style={[sharedStyles.glassCard, styles.pinnedMessage]}><Icon color={colors.accent} name="pin" size={18} /><Text numberOfLines={1} style={styles.pinnedMessageText}>{messagePreview(pinnedMessage, attachmentCopy, t)}</Text></View> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
 
         {isLoading && messages.length === 0 ? (
@@ -727,19 +777,21 @@ export function GroupChatScreen({ navigation, route }: Props) {
         )}
 
         <Animated.View style={{ opacity: composerTransition, transform: [{ scale: composerTransition }] }}>
-          {replyToMessage ? <View style={[sharedStyles.glassCard, styles.replyComposer]}><Icon color={colors.accent} name="reply" size={20} /><View style={styles.replyComposerCopy}><Text numberOfLines={1} style={styles.replyComposerTitle}>{t('replyingTo')} {replyToMessage.sender_id === session?.user.id ? t('youPrefix') : replyToMessage.author?.display_name || presentationCopy.groupChat}</Text><Text numberOfLines={1} style={styles.replyComposerText}>{messagePreview(replyToMessage, attachmentCopy)}</Text></View><IconButton accessibilityLabel={t('cancelReply')} icon="close" onPress={() => setReplyToMessage(null)} /></View> : null}
+          {replyToMessage ? <View style={[sharedStyles.glassCard, styles.replyComposer]}><Icon color={colors.accent} name="reply" size={20} /><View style={styles.replyComposerCopy}><Text numberOfLines={1} style={styles.replyComposerTitle}>{t('replyingTo')} {replyToMessage.sender_id === session?.user.id ? t('youPrefix') : replyToMessage.author?.display_name || presentationCopy.groupChat}</Text><Text numberOfLines={1} style={styles.replyComposerText}>{messagePreview(replyToMessage, attachmentCopy, t)}</Text></View><IconButton accessibilityLabel={t('cancelReply')} icon="close" onPress={() => setReplyToMessage(null)} /></View> : null}
           {selectedAttachment ? <View style={[sharedStyles.glassCard, styles.attachmentDraft]}><Icon color={colors.accent} name="file" size={22} /><View style={styles.attachmentDraftCopy}><Text numberOfLines={1} style={styles.attachmentDraftTitle}>{selectedAttachment.name}</Text><Text style={styles.attachmentDraftMeta}>{attachmentTypeLabel}</Text></View><IconButton accessibilityLabel={t('removeAttachment')} disabled={isSending} icon="close" onPress={removeAttachment} /></View> : null}
 
           {group && !group.can_post ? <Text accessibilityRole="alert" style={styles.cannotPost}>{t('groupCannotPost')}</Text> : (
             <AraGlassSurface style={styles.composer}>
               <IconButton accessibilityLabel={t('addAttachment')} disabled={isSending || isPickingAttachment} icon="plus" onPress={() => setIsAttachmentPickerVisible(true)} />
               <TextInput accessibilityLabel={t('groupMessagePlaceholder')} editable={!isSending} multiline onChangeText={setText} placeholder={t('groupMessagePlaceholder')} placeholderTextColor={colors.textFaint} style={styles.composerInput} textAlignVertical="top" value={text} />
+              <IconButton accessibilityLabel={t('openStickers')} disabled={!group?.can_post || isSending || isPickingAttachment || Boolean(selectedAttachment)} icon="sticker" onPress={() => setIsStickerPickerVisible(true)} />
               <IconButton accessibilityLabel={isSending ? t('sendingMessage') : t('sendMessage')} disabled={isSending || (!text.trim() && !selectedAttachment)} icon="send" onPress={() => { handleSend().catch(() => undefined); }} tone="primary" />
             </AraGlassSurface>
           )}
         </Animated.View>
       </AppScreen>
 
+      <StickerPicker isSending={isSending} onClose={() => setIsStickerPickerVisible(false)} onSelect={handleStickerSelect} t={t} visible={isStickerPickerVisible} />
       <AnimatedBottomSheet accessibilityLabel={t('closeMessageActions')} disabled={Boolean(pendingAction)} keyboardAvoiding onClose={closeMessageActions} sheetStyle={styles.sheet} visible={Boolean(actionMessage)}>
           {actionMessage ? <View>
             <View style={styles.sheetHeader}><Text style={styles.sheetTitle}>{isEditing ? t('editMessageTitle') : t('messageActions')}</Text><IconButton accessibilityLabel={t('closeMessageActions')} disabled={Boolean(pendingAction)} icon="close" onPress={closeMessageActions} /></View>
@@ -783,23 +835,27 @@ function createStyles(colors: AppColors) {
   messageContent: { flexShrink: 1 },
   messageBubble: { borderRadius: radii.card, gap: spacing.xs, paddingHorizontal: 14, paddingTop: 10 },
   messageBubbleOther: { backgroundColor: colors.surfaceRaised, borderBottomLeftRadius: 4, borderColor: colors.borderSubtle, borderWidth: StyleSheet.hairlineWidth },
-  messageBubbleOwn: { backgroundColor: colors.accent, borderBottomRightRadius: 4 },
-  messageBubbleHighlighted: { borderColor: colors.accent, borderWidth: 2 },
+   messageBubbleOwn: { backgroundColor: colors.accent, borderBottomRightRadius: 4 },
+   messageBubbleSticker: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingTop: 0 },
+   messageBubbleHighlighted: { borderColor: colors.accent, borderWidth: 2 },
   messageBubblePressed: { opacity: 0.8 },
-  authorName: { color: colors.accent, fontSize: 12, fontWeight: '800' },
+  authorName: { color: colors.accent, fontSize: 12, fontWeight: '600' },
   replyPreview: { alignItems: 'center', backgroundColor: colors.accentSubtle, borderRadius: 10, flexDirection: 'row', gap: spacing.xs, padding: spacing.xs },
   replyPreviewOwn: { backgroundColor: colors.onAccentSubtle },
   replyPreviewCopy: { flex: 1, minWidth: 0 },
-  replyPreviewAuthor: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+  replyPreviewAuthor: { color: colors.accent, fontSize: 12, fontWeight: '600' },
   replyPreviewAuthorOwn: { color: colors.onAccent },
   replyPreviewText: { color: colors.textMuted, fontSize: 12, marginTop: 1 },
   replyPreviewTextOwn: { color: colors.onAccent },
   messageText: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  messageTextOwn: { color: colors.onAccent },
-  deletedMessageText: { color: colors.textFaint, fontStyle: 'italic' },
+   messageTextOwn: { color: colors.onAccent },
+   stickerImage: { height: 176, resizeMode: 'contain', width: 176 },
+   unavailableStickerText: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
+   deletedMessageText: { color: colors.textFaint, fontStyle: 'italic' },
   messageMeta: { alignItems: 'center', alignSelf: 'flex-end', flexDirection: 'row', gap: 4 },
   messageMetaText: { color: colors.textFaint, fontSize: 11 },
-  messageMetaTextOwn: { color: colors.onAccent },
+   messageMetaTextOwn: { color: colors.onAccent },
+   messageMetaTextSticker: { color: colors.textMuted },
   reactionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 },
   reactionRowOwn: { justifyContent: 'flex-end' },
   reactionChip: { backgroundColor: colors.surfaceRaised, borderColor: colors.borderSubtle, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, minHeight: 28, paddingHorizontal: spacing.xs, justifyContent: 'center' },

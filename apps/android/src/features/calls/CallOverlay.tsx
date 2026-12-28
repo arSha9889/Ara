@@ -128,8 +128,6 @@ export function CallOverlay() {
             zOrder={0}
           />
         ) : null}
-        <View pointerEvents="none" style={styles.primaryGlow} />
-        <View pointerEvents="none" style={styles.secondaryGlow} />
         <ConnectionStatusStrip />
         <View style={[styles.content, showVideoStage && styles.videoContent]}>
           {!showVideoStage ? (
@@ -362,24 +360,6 @@ function createStyles(colors: AppColors) {
   safeArea: {
     backgroundColor: colors.canvas,
     flex: 1,
-  },
-  primaryGlow: {
-    backgroundColor: colors.callOverlayPrimaryGlow,
-    borderRadius: 240,
-    height: 360,
-    position: 'absolute',
-    right: -156,
-    top: -136,
-    width: 360,
-  },
-  secondaryGlow: {
-    backgroundColor: colors.callOverlaySecondaryGlow,
-    borderRadius: 220,
-    bottom: -140,
-    height: 320,
-    left: -166,
-    position: 'absolute',
-    width: 320,
   },
   content: {
     alignItems: 'center',

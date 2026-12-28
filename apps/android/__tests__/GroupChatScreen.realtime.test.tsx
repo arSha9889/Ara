@@ -1,11 +1,12 @@
 import type { ForwardedRef, ReactNode } from 'react';
 import { act, create } from 'react-test-renderer';
 
-import type { Chat, ChatMessage } from '../src/features/chats/api/chatApi';
+import { sendStickerMessage, type Chat, type ChatMessage } from '../src/features/chats/api/chatApi';
 
 const mockGetChat = jest.fn();
 const mockGetMessages = jest.fn();
 const mockMarkMessagesRead = jest.fn();
+const mockSendStickerMessage = sendStickerMessage as jest.Mock;
 const mockSubscribeToChat = jest.fn();
 const mockSubscribeToEvents = jest.fn();
 let realtimeListener: ((event: Record<string, unknown>) => void) | undefined;
@@ -85,6 +86,7 @@ jest.mock('react-native', () => {
     Modal: 'Modal',
     Platform: { select: (options: Record<string, unknown>) => options.android ?? options.default },
     Pressable: 'Pressable',
+    ScrollView: 'ScrollView',
     StyleSheet: {
       absoluteFill: {},
       create: <T extends object>(styles: T) => styles,
@@ -111,6 +113,7 @@ jest.mock('../src/features/chats/api/chatApi', () => ({
   getMessages: (...args: unknown[]) => mockGetMessages(...args),
   markMessagesRead: (...args: unknown[]) => mockMarkMessagesRead(...args),
   sendMediaMessage: jest.fn(),
+  sendStickerMessage: jest.fn(),
   sendTextMessage: jest.fn(),
   toggleMessageReaction: jest.fn(),
   togglePinMessage: jest.fn(),
@@ -213,6 +216,7 @@ async function renderGroupChat(
   mockGetChat.mockReset();
   mockGetMessages.mockReset();
   mockMarkMessagesRead.mockReset();
+  mockSendStickerMessage.mockReset();
   mockSubscribeToChat.mockReset();
   mockSubscribeToEvents.mockReset();
   realtimeListener = undefined;
@@ -223,6 +227,13 @@ async function renderGroupChat(
   }
   mockGetMessages.mockResolvedValue(options.messages ?? []);
   mockMarkMessagesRead.mockResolvedValue([]);
+  mockSendStickerMessage.mockResolvedValue({
+    ...lifecycleMessage,
+    id: 'sent-sticker',
+    payload: 'ara-alt',
+    sender_id: 'user-1',
+    type: 'sticker',
+  });
   const unsubscribeChat = jest.fn();
   mockSubscribeToChat.mockReturnValue(unsubscribeChat);
   mockSubscribeToEvents.mockImplementation(listener => {
@@ -291,6 +302,56 @@ test('merges a lifecycle message embedded in group realtime state', async () => 
       .findAllByType('Text' as never)
       .some(node => node.children.join('') === 'groupMemberJoined: Мария'),
   ).toBe(true);
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
+test('renders a realtime sticker image instead of its technical ID', async () => {
+  const { component } = await renderGroupChat();
+  const stickerMessage: ChatMessage = {
+    ...lifecycleMessage,
+    id: 'sticker-1',
+    payload: 'ara-new-year-greetings',
+    type: 'sticker',
+  };
+
+  await act(async () => {
+    realtimeListener?.({
+      chatId: group.id,
+      event: 'message.created',
+      message: stickerMessage,
+    });
+  });
+
+  expect(component.root.findByProps({ accessibilityLabel: 'stickerNewYearGreetings' })).toBeDefined();
+  expect(component.root.findAllByType('Image' as never)).toHaveLength(1);
+  expect(
+    component.root
+      .findAllByType('Text' as never)
+      .some(node => node.children.join('') === 'ara-new-year-greetings'),
+  ).toBe(false);
+
+  await act(async () => {
+    component.unmount();
+  });
+});
+
+test('sends a selected sticker when the member can post to the group', async () => {
+  const { component } = await renderGroupChat();
+
+  act(() => {
+    component.root.findByProps({ accessibilityLabel: 'openStickers' }).props.onPress();
+  });
+  await act(async () => {
+    component.root.findAllByProps({ accessibilityLabel: 'sendSticker' })[0].props.onPress();
+    await settleAsyncWork();
+  });
+
+  expect(mockSendStickerMessage).toHaveBeenCalledWith(group.id, 'ara-alt', {
+    replyToMessageId: undefined,
+  });
 
   await act(async () => {
     component.unmount();

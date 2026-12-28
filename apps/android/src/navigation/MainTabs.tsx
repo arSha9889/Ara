@@ -1,7 +1,5 @@
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CallsScreen } from '../features/calls/screens/CallsScreen';
@@ -10,9 +8,8 @@ import { ProfileScreen } from '../features/profile/screens/ProfileScreen';
 import { SearchScreen } from '../features/search/screens/SearchScreen';
 import { SettingsScreen } from '../features/settings/screens/SettingsScreen';
 import { useI18n } from '../localization/I18nProvider';
-import { motion, radii, spacing, type AppColors } from '../theme/theme';
+import { radii, spacing, type AppColors } from '../theme/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeProvider';
-import { AraGlassSurface } from '../ui/AraGlassSurface';
 import { Icon, type IconName } from '../ui/Icon';
 import { InterfaceIcon } from '../ui/InterfaceIcon';
 
@@ -61,10 +58,11 @@ export function MainTabs() {
 
 export function AraTabBar({ descriptors, navigation, state }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const { palette } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
-    <AraGlassSurface style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.xs) }]}>
+    <View style={[styles.bar, palette === 'newYear' && styles.barNewYear, { paddingBottom: Math.max(insets.bottom, spacing.xs) }]}>
       {state.routes.map((route, index) => {
         const selected = state.index === index;
         const options = descriptors[route.key].options;
@@ -82,52 +80,23 @@ export function AraTabBar({ descriptors, navigation, state }: BottomTabBarProps)
               }
             }}
             selected={selected}
+            seasonal={palette === 'newYear'}
           />
         );
       })}
-    </AraGlassSurface>
+    </View>
   );
 }
 
-function AraTabBarItem({ icon, label, onPress, selected }: {
+function AraTabBarItem({ icon, label, onPress, selected, seasonal }: {
   icon: IconName;
   label: string;
   onPress(): void;
   selected: boolean;
+  seasonal: boolean;
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const indicator = useRef(new Animated.Value(selected ? 1 : 0)).current;
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(enabled => {
-        if (active) {
-          setReduceMotion(enabled);
-        }
-      })
-      .catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    indicator.stopAnimation();
-    if (reduceMotion) {
-      indicator.setValue(selected ? 1 : 0);
-      return;
-    }
-    Animated.timing(indicator, {
-      duration: motion.quick,
-      toValue: selected ? 1 : 0,
-      useNativeDriver: true,
-    }).start();
-  }, [indicator, reduceMotion, selected]);
 
   return (
     <Pressable
@@ -135,28 +104,22 @@ function AraTabBarItem({ icon, label, onPress, selected }: {
       accessibilityRole="tab"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+      style={({ pressed }) => [
+        styles.item,
+        seasonal && styles.itemNewYearInactive,
+        selected && styles.itemSelected,
+        selected && seasonal && styles.itemSelectedNewYear,
+        pressed && styles.itemPressed,
+      ]}
     >
-      <Animated.View
-        pointerEvents="none"
-        testID={selected ? 'active-tab-bubble' : undefined}
-        style={[
-          styles.itemSelected,
-          {
-            opacity: indicator,
-            transform: [{ scaleX: indicator }],
-          },
-        ]}
-      >
-        <AraGlassSurface style={styles.itemSelectedSurface} variant="bubble" />
-      </Animated.View>
       <View style={styles.itemContent}>
         {icon === 'settings' ? (
           <InterfaceIcon color={selected ? colors.accent : colors.textFaint} name="settings" size={20} />
         ) : (
-          <Icon color={selected ? colors.accent : colors.textFaint} name={icon} size={21} />
+          <Icon color={selected ? colors.accent : colors.textFaint} name={icon} size={20} />
         )}
       </View>
+      <Text numberOfLines={1} style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
     </Pressable>
   );
 }
@@ -165,44 +128,62 @@ function createStyles(colors: AppColors) {
   return StyleSheet.create({
     bar: {
       alignItems: 'center',
-      borderBottomWidth: 0,
-      borderTopColor: colors.glassBorder,
+      backgroundColor: colors.surface,
+      borderTopColor: colors.divider,
       borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopLeftRadius: radii.sheet,
-      borderTopRightRadius: radii.sheet,
       flexDirection: 'row',
-      minHeight: 72,
-      paddingHorizontal: spacing.sm,
-      paddingTop: spacing.sm,
+      minHeight: 68,
+      paddingHorizontal: spacing.xs,
+      paddingTop: spacing.xs,
+      position: 'relative',
+    },
+    barNewYear: {
+      backgroundColor: '#182126',
+      borderTopColor: colors.borderInteractive,
+      borderTopWidth: StyleSheet.hairlineWidth,
     },
     item: {
       alignItems: 'center',
-      borderRadius: radii.control,
+      borderRadius: radii.compact,
       flex: 1,
+      gap: 2,
       justifyContent: 'center',
-      minHeight: 48,
+      minHeight: 56,
       overflow: 'hidden',
-      paddingHorizontal: 2,
-      position: 'relative',
+      paddingHorizontal: 4,
+      zIndex: 1,
     },
     itemContent: {
       alignItems: 'center',
-      height: 48,
+      height: 24,
       justifyContent: 'center',
-      width: 48,
+      width: 24,
     },
     itemSelected: {
-      height: 48,
-      left: '50%',
-      marginLeft: -24,
-      position: 'absolute',
-      top: 0,
-      width: 48,
+      backgroundColor: colors.accentSubtle,
     },
-    itemSelectedSurface: {
-      height: 48,
-      width: 48,
+    itemNewYearInactive: {
+      backgroundColor: 'transparent',
+      borderColor: 'transparent',
+      borderWidth: 1,
+      marginHorizontal: 1,
+      opacity: 1,
     },
-    itemPressed: { opacity: motion.pressOpacity },
+    itemSelectedNewYear: {
+      backgroundColor: 'rgba(48, 113, 82, 0.82)',
+      borderColor: colors.borderInteractive,
+      borderWidth: 1,
+      marginHorizontal: 1,
+    },
+    itemPressed: { backgroundColor: colors.surfacePressed },
+    label: {
+      color: colors.textFaint,
+      fontSize: 10,
+      fontWeight: '500',
+    },
+    labelSelected: {
+      color: colors.accent,
+      fontWeight: '600',
+    },
   });
 }

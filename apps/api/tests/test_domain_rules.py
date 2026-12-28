@@ -50,13 +50,15 @@ def test_secret_hashing_roundtrip() -> None:
     assert not verify_secret('WrongPassword123', secret_hash)
 
 
-@pytest.mark.parametrize('sticker_id', ['ara-rahmet', 'ara-on-air', 'ara-pure-vibe', 'ara-missed-train'])
+@pytest.mark.parametrize('sticker_id', ['ara-rahmet', 'ara-game-time', 'ara-new-year-greetings', 'ara-new-year-sleep'])
 def test_sticker_message_accepts_only_known_stickers_without_media(sticker_id: str) -> None:
     assert STICKER_IDS == {
         'ara-alt', 'ara-solidity', 'ara-school-holiday', 'ara-aksakal-approves',
         'ara-sigma', 'ara-our-elephant', 'ara-civilization', 'ara-sakhavud',
         'ara-salam-relatives', 'ara-rahmet', 'ara-tea',
         'ara-on-air', 'ara-pure-vibe', 'ara-missed-train',
+        'ara-game-time', 'ara-new-year-seal', 'ara-new-year-greetings',
+        'ara-new-year-sleep',
     }
     _validate_message_request(MessageCreateRequest(type='sticker', text=sticker_id))
 

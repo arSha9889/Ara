@@ -10,6 +10,19 @@ jest.mock('react-native-keychain', () => ({
   setGenericPassword: jest.fn(),
 }));
 
-jest.mock('@sbaiahmed1/react-native-blur', () => ({
-  LiquidGlassView: 'LiquidGlassView',
-}));
+jest.mock('react-native-svg', () => {
+  const React = require('react');
+  const element = name => function SvgElement(props) {
+    return React.createElement(name, props, props.children);
+  };
+
+  return {
+    __esModule: true,
+    default: element('Svg'),
+    Circle: element('Circle'),
+    G: element('G'),
+    Line: element('Line'),
+    Path: element('Path'),
+    Rect: element('Rect'),
+  };
+});

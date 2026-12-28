@@ -48,6 +48,8 @@ test('groups consecutive calls by their local end date', () => {
     'day:2026-0-9',
     'history-2',
   ]);
+
+  expect(groupCallHistory([call()], 'kk', t)[0]).toMatchObject({ kind: 'header' });
 });
 
 test('replaces a realtime history item and keeps the newest call first', () => {
