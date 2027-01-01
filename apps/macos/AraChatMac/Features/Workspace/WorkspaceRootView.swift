@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct WorkspaceRootView: View {
     let user: User
@@ -9,17 +10,11 @@ struct WorkspaceRootView: View {
     @State private var category: ChatCategory = .direct
     @State private var searchQuery = ""
     @State private var isLoggingOut = false
-    @State private var e2eeProtectionState: E2EEProtectionState = .inactive
-    @State private var e2eeChatContext: E2EEChatContext?
-    @State private var e2eeContextChatID: UUID?
-    @State private var e2eeMessageDisplays: [UUID: E2EEMessageDisplay] = [:]
-    private let e2eeKeyService: E2EEKeyService
 
     init(user: User) {
         self.user = user
         let workspace = WorkspaceViewModel(chatService: ChatService.live())
         _workspace = StateObject(wrappedValue: workspace)
-        e2eeKeyService = E2EEKeyService.live()
         _realtime = StateObject(
             wrappedValue: WorkspaceRealtimeCoordinator(
                 realtimeClient: RealtimeClient.live(),
@@ -39,8 +34,7 @@ struct WorkspaceRootView: View {
                 messages: selectedMessages,
                 state: selectedMessageState,
                 isPeerTyping: workspace.selectedChatID.map(realtime.typingChatIDs.contains) ?? false,
-                e2eeProtectionState: e2eeProtectionState,
-                e2eeMessageDisplays: e2eeMessageDisplays,
+                sendMessage: sendMessage,
                 retry: reloadSelectedMessages
             )
         }
@@ -56,14 +50,6 @@ struct WorkspaceRootView: View {
         }
         .task(id: workspace.selectedChatID) {
             await loadSelectedMessages()
-        }
-        .task(id: E2EEPreparationTaskID(chatID: workspace.selectedChatID, accessToken: sessionStore.accessToken)) {
-            await prepareSelectedDirectChatEncryption()
-        }
-        .onChange(of: selectedMessages) { _ in
-            Task {
-                await decryptSelectedDirectChatMessages()
-            }
         }
         .onChange(of: workspace.chats) { chats in
             Task {
@@ -197,12 +183,11 @@ struct WorkspaceRootView: View {
             guard ChatCategory(chat: chat) == category else { return false }
 
             guard !normalizedSearchQuery.isEmpty else { return true }
-            let preview = chat.lastMessage?.encryptionState == "e2ee_web_v1" ? "" : chat.lastMessage?.payload ?? ""
             let searchableText = [
                 chat.displayName,
                 chat.peer?.username ?? "",
                 chat.description ?? "",
-                preview,
+                chat.lastMessage?.payload ?? "",
             ].joined(separator: " ")
             return searchableText.localizedCaseInsensitiveContains(normalizedSearchQuery)
         }
@@ -241,76 +226,18 @@ struct WorkspaceRootView: View {
         await workspace.loadMessages(for: chatID, accessToken: accessToken)
     }
 
-    private func prepareSelectedDirectChatEncryption() async {
-        guard let chat = workspace.selectedChat,
-              chat.type == "direct",
-               let accessToken = sessionStore.accessToken
-        else {
-            e2eeProtectionState = .inactive
-            e2eeChatContext = nil
-            e2eeContextChatID = nil
-            e2eeMessageDisplays = [:]
-            return
+    private func sendMessage(_ chatID: UUID, text: String, attachmentURL: URL?) async throws {
+        guard let accessToken = sessionStore.accessToken else {
+            throw APIError.misconfigured
         }
 
-        e2eeProtectionState = .checking
-        e2eeChatContext = nil
-        e2eeContextChatID = nil
-        e2eeMessageDisplays = [:]
-        do {
-            let context = try await e2eeKeyService.prepareDirectChat(
-                chat,
-                currentUserID: user.id,
-                accessToken: accessToken
-            )
-            guard !Task.isCancelled, workspace.selectedChatID == chat.id else { return }
-            e2eeChatContext = context
-            e2eeContextChatID = chat.id
-            e2eeProtectionState = context.readiness == .ready ? .ready : .waitingForProtectedDevice
-            await decryptSelectedDirectChatMessages()
-        } catch {
-            guard !Task.isCancelled, workspace.selectedChatID == chat.id else { return }
-            e2eeProtectionState = .unavailable
-        }
-    }
-
-    private func decryptSelectedDirectChatMessages() async {
-        guard let chat = workspace.selectedChat,
-              chat.type == "direct",
-              let context = e2eeChatContext,
-              e2eeContextChatID == chat.id
-        else {
-            return
-        }
-
-        let encryptedMessages = workspace.messages(for: chat.id).filter {
-            $0.encryptionState == "e2ee_web_v1" && $0.deletedAt == nil
-        }
-        var displays = Dictionary(
-            uniqueKeysWithValues: encryptedMessages.map { ($0.id, E2EEMessageDisplay.unavailable) }
+        try await workspace.sendMessage(
+            text: text,
+            attachmentURL: attachmentURL,
+            to: chatID,
+            accessToken: accessToken
         )
-        let crypto = E2EEMessageCrypto()
-
-        for message in encryptedMessages where message.type == "text" {
-            guard !Task.isCancelled, workspace.selectedChatID == chat.id else { return }
-            do {
-                let result = try crypto.decrypt(
-                    payload: message.payload,
-                    chatID: chat.id,
-                    senderID: message.senderID,
-                    currentUserID: user.id,
-                    deviceID: context.deviceID,
-                    identity: context.identity,
-                    deviceKeys: context.deviceKeys
-                )
-                displays[message.id] = E2EEMessageDisplay(result: result)
-            } catch {
-                displays[message.id] = .unavailable
-            }
-        }
-
-        guard !Task.isCancelled, workspace.selectedChatID == chat.id else { return }
-        e2eeMessageDisplays = displays
+        await workspace.loadChats(accessToken: accessToken)
     }
 
     private func signOut() {
@@ -321,11 +248,6 @@ struct WorkspaceRootView: View {
             isLoggingOut = false
         }
     }
-}
-
-private struct E2EEPreparationTaskID: Hashable {
-    let chatID: UUID?
-    let accessToken: String?
 }
 
 private struct WorkspaceChatRow: View {
@@ -381,9 +303,6 @@ private struct WorkspaceChatRow: View {
             return String(localized: "workspace.noMessagesPreview")
         }
 
-        if message.encryptionState == "e2ee_web_v1" {
-            return String(localized: "workspace.encryptedMessage")
-        }
         if let mediaName = message.mediaName, !mediaName.isEmpty {
             return mediaName
         }
@@ -397,8 +316,7 @@ private struct WorkspaceConversationView: View {
     let messages: [Message]
     let state: WorkspaceLoadState
     let isPeerTyping: Bool
-    let e2eeProtectionState: E2EEProtectionState
-    let e2eeMessageDisplays: [UUID: E2EEMessageDisplay]
+    let sendMessage: (UUID, String, URL?) async throws -> Void
     let retry: () -> Void
 
     var body: some View {
@@ -408,13 +326,12 @@ private struct WorkspaceConversationView: View {
                     WorkspaceConversationHeader(
                         chat: chat,
                         isPeerTyping: isPeerTyping,
-                        e2eeProtectionState: e2eeProtectionState,
                         reload: retry
                     )
                     Divider()
                     messageContent(for: chat)
                     Divider()
-                    WorkspaceComposerNotice(chat: chat)
+                    WorkspaceComposer(chatID: chat.id, sendMessage: sendMessage)
                 }
             } else {
                 WorkspaceConversationPlaceholder(
@@ -465,8 +382,7 @@ private struct WorkspaceConversationView: View {
                 ForEach(messages) { message in
                     WorkspaceMessageBubble(
                         message: message,
-                        isCurrentUser: message.senderID == currentUserID,
-                        e2eeDisplay: e2eeMessageDisplays[message.id]
+                        isCurrentUser: message.senderID == currentUserID
                     )
                 }
             }
@@ -479,7 +395,6 @@ private struct WorkspaceConversationView: View {
 private struct WorkspaceConversationHeader: View {
     let chat: Chat
     let isPeerTyping: Bool
-    let e2eeProtectionState: E2EEProtectionState
     let reload: () -> Void
 
     var body: some View {
@@ -491,9 +406,6 @@ private struct WorkspaceConversationHeader: View {
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if chat.type == "direct", e2eeProtectionState != .inactive {
-                    WorkspaceE2EEStatusView(state: e2eeProtectionState)
-                }
             }
             Spacer()
             Button(action: reload) {
@@ -520,112 +432,6 @@ private struct WorkspaceConversationHeader: View {
             return "workspace.channel"
         default:
             return "workspace.directChat"
-        }
-    }
-}
-
-private struct WorkspaceE2EEStatusView: View {
-    let state: E2EEProtectionState
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbolName)
-                .accessibilityHidden(true)
-            Text(title)
-        }
-        .font(.caption2)
-        .foregroundStyle(color)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(title))
-    }
-
-    private var title: LocalizedStringKey {
-        switch state {
-        case .checking:
-            "workspace.encryptionChecking"
-        case .ready:
-            "workspace.encryptionReady"
-        case .waitingForProtectedDevice:
-            "workspace.encryptionWaiting"
-        case .unavailable:
-            "workspace.encryptionUnavailable"
-        case .inactive:
-            ""
-        }
-    }
-
-    private var symbolName: String {
-        switch state {
-        case .ready:
-            "lock.fill"
-        case .checking:
-            "lock"
-        case .waitingForProtectedDevice, .unavailable, .inactive:
-            "exclamationmark.shield"
-        }
-    }
-
-    private var color: Color {
-        switch state {
-        case .ready:
-            .green
-        case .checking, .waitingForProtectedDevice:
-            .orange
-        case .unavailable, .inactive:
-            .secondary
-        }
-    }
-}
-
-private struct WorkspaceE2EEMessageStatusView: View {
-    let status: E2EEVerificationStatus
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbolName)
-                .accessibilityHidden(true)
-            Text(title)
-        }
-        .font(.caption2)
-        .foregroundStyle(color)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(title))
-    }
-
-    private var title: LocalizedStringKey {
-        switch status {
-        case .verified:
-            "workspace.messageEncryptionVerified"
-        case .unverified:
-            "workspace.messageEncryptionUnverified"
-        case .keyChanged:
-            "workspace.messageEncryptionKeyChanged"
-        case .unavailable:
-            "workspace.messageEncryptionUnavailable"
-        }
-    }
-
-    private var symbolName: String {
-        switch status {
-        case .verified:
-            "checkmark.shield.fill"
-        case .unverified:
-            "exclamationmark.shield"
-        case .keyChanged:
-            "key.fill"
-        case .unavailable:
-            "lock.slash"
-        }
-    }
-
-    private var color: Color {
-        switch status {
-        case .verified:
-            .green
-        case .unverified, .keyChanged:
-            .orange
-        case .unavailable:
-            .secondary
         }
     }
 }
@@ -674,7 +480,6 @@ private struct WorkspaceRealtimeStatusView: View {
 private struct WorkspaceMessageBubble: View {
     let message: Message
     let isCurrentUser: Bool
-    let e2eeDisplay: E2EEMessageDisplay?
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
@@ -693,10 +498,12 @@ private struct WorkspaceMessageBubble: View {
                     .textSelection(.enabled)
                     .lineLimit(12)
 
-                if message.encryptionState == "e2ee_web_v1", message.deletedAt == nil {
-                    WorkspaceE2EEMessageStatusView(
-                        status: e2eeDisplay?.verificationStatus ?? .unavailable
-                    )
+                if let mediaName = message.mediaName,
+                   let mediaURL = message.mediaURL,
+                   let url = URL(string: mediaURL) {
+                    Link(mediaName, destination: url)
+                        .font(.caption)
+                        .lineLimit(1)
                 }
 
                 HStack(spacing: 4) {
@@ -726,31 +533,106 @@ private struct WorkspaceMessageBubble: View {
         if message.deletedAt != nil {
             return String(localized: "workspace.messageDeleted")
         }
-        if message.encryptionState == "e2ee_web_v1" {
-            return e2eeDisplay?.plaintext ?? String(localized: "workspace.encryptedMessage")
+        if !message.payload.isEmpty {
+            return message.payload
         }
         if let mediaName = message.mediaName, !mediaName.isEmpty {
             return mediaName
         }
-        return message.payload.isEmpty ? String(localized: "workspace.mediaMessage") : message.payload
+        return String(localized: "workspace.mediaMessage")
     }
 }
 
-private struct WorkspaceComposerNotice: View {
-    let chat: Chat
+private struct WorkspaceComposer: View {
+    let chatID: UUID
+    let sendMessage: (UUID, String, URL?) async throws -> Void
+
+    @State private var text = ""
+    @State private var attachmentURL: URL?
+    @State private var isFileImporterPresented = false
+    @State private var isSending = false
+    @State private var errorMessage: String?
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: chat.type == "direct" ? "lock" : "paperplane")
+        VStack(alignment: .leading, spacing: 8) {
+            if let attachmentURL {
+                HStack(spacing: 6) {
+                    Image(systemName: "paperclip")
+                        .accessibilityHidden(true)
+                    Text(attachmentURL.lastPathComponent)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("workspace.removeAttachment") {
+                        self.attachmentURL = nil
+                    }
+                    .buttonStyle(.borderless)
+                }
+                .font(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(chat.type == "direct" ? "workspace.directComposerUnavailable" : "workspace.composerUnavailable")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Spacer()
+            }
+
+            HStack(spacing: 8) {
+                Button("workspace.addAttachment", systemImage: "paperclip") {
+                    isFileImporterPresented = true
+                }
+                .buttonStyle(.borderless)
+                .disabled(isSending)
+
+                TextField("workspace.messagePlaceholder", text: $text, axis: .vertical)
+                    .lineLimit(1 ... 4)
+                    .onSubmit(send)
+                    .disabled(isSending)
+
+                Button("workspace.send", systemImage: "arrow.up.circle.fill", action: send)
+                    .buttonStyle(.borderless)
+                    .disabled(isSending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachmentURL == nil)
+            }
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
+        .fileImporter(
+            isPresented: $isFileImporterPresented,
+            allowedContentTypes: [.data],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case let .success(urls):
+                attachmentURL = urls.first
+                errorMessage = nil
+            case let .failure(error):
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func send() {
+        guard !isSending,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachmentURL != nil
+        else {
+            return
+        }
+
+        let messageText = text
+        let selectedAttachmentURL = attachmentURL
+        isSending = true
+        errorMessage = nil
+        Task {
+            defer { isSending = false }
+            do {
+                try await sendMessage(chatID, messageText, selectedAttachmentURL)
+                text = ""
+                attachmentURL = nil
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import XCTest
 @testable import AraChat
 
@@ -7,6 +8,81 @@ final class AuthInfrastructureTests: XCTestCase {
     override func tearDown() {
         MockURLProtocol.requestHandler = nil
         super.tearDown()
+    }
+
+    func testAppLanguageStorageDefaultsToRussianAndRejectsUnknownValue() {
+        let suiteName = "AraChatLanguageTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertEqual(AppLanguage.stored(in: defaults), .ru)
+        defaults.set("kk", forKey: AppLanguage.storageKey)
+        XCTAssertEqual(AppLanguage.stored(in: defaults), .kk)
+        defaults.set("unsupported", forKey: AppLanguage.storageKey)
+        XCTAssertEqual(AppLanguage.stored(in: defaults), .ru)
+        XCTAssertEqual(AppLanguage.allCases.map(\.rawValue), ["ru", "en", "kk"])
+    }
+
+    func testAppStorePersistsSelectedLanguageAndUsesRussianFallback() {
+        let suiteName = "AraChatAppStoreLanguageTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppStore(defaults: defaults)
+        XCTAssertEqual(store.language, .ru)
+        store.selectLanguage(.en)
+        XCTAssertEqual(store.language, .en)
+        XCTAssertEqual(defaults.string(forKey: AppLanguage.storageKey), "en")
+        XCTAssertEqual(AppStore(defaults: defaults).language, .en)
+    }
+
+    func testAppStorePersistsPaletteAndKeepsGreenDefault() {
+        let suiteName = "AraChatPaletteTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppStore(defaults: defaults)
+        XCTAssertEqual(store.palette, .green)
+        XCTAssertEqual(AppPalette.allCases, [.navy, .green, .red, .yellow])
+
+        store.selectPalette(.navy)
+        XCTAssertEqual(defaults.string(forKey: AppPalette.storageKey), "navy")
+        XCTAssertEqual(AppStore(defaults: defaults).palette, .navy)
+
+        let dark = AppTheme(colorScheme: .dark, palette: .red)
+        let light = AppTheme(colorScheme: .light, palette: .yellow)
+        let navyDark = AppTheme(colorScheme: .dark, palette: .navy)
+        let greenDark = AppTheme(colorScheme: .dark, palette: .green)
+        let navyLight = AppTheme(colorScheme: .light, palette: .navy)
+        let greenLight = AppTheme(colorScheme: .light, palette: .green)
+        XCTAssertEqual(dark.accent, AppPalette.red.darkAccent)
+        XCTAssertEqual(light.accent, AppPalette.yellow.lightAccent)
+        XCTAssertNotEqual(dark.canvas, light.canvas)
+        XCTAssertNotEqual(navyDark.surface, greenDark.surface)
+        XCTAssertNotEqual(navyDark.surfaceRaised, greenDark.surfaceRaised)
+        XCTAssertNotEqual(navyDark.borderSubtle, greenDark.borderSubtle)
+        XCTAssertNotEqual(navyLight.surfacePressed, greenLight.surfacePressed)
+        XCTAssertNotEqual(navyLight.input, greenLight.input)
+        XCTAssertNotEqual(navyLight.avatar, greenLight.avatar)
+    }
+
+    func testPeerPresenceLabelUsesOnlineAndRecentStates() {
+        let peer = RemoteChatPeer(
+            id: "peer",
+            displayName: "Peer",
+            username: "peer",
+            avatarType: "initials",
+            avatarReference: "",
+            isOnline: true,
+            lastSeenAt: nil,
+            activePlatforms: [],
+            isOfficial: false
+        )
+        XCTAssertEqual(peer.presenceLabel(language: .en), "Online")
+
+        let recently = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-60))
+        let offlinePeer = peer.replacingPresence(isOnline: false, lastSeenAt: recently, activePlatforms: [])
+        XCTAssertTrue(offlinePeer.presenceLabel(language: .en).hasPrefix("Seen recently at "))
     }
 
     func testLoginSendsExpectedJSONPayload() async throws {
@@ -35,6 +111,149 @@ final class AuthInfrastructureTests: XCTestCase {
         XCTAssertEqual(session.accessToken, "access-token")
         XCTAssertEqual(session.refreshToken, "refresh-token")
         XCTAssertEqual(session.user.nexusID, "1234567890123456")
+    }
+
+    func testAttachmentUploadUsesMultipartAndServerMetadata() async throws {
+        let temporary = try ChatTemporaryFile(name: "photo.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: temporary.url)
+        let file = ChatAttachmentFile(temporaryFile: temporary, mimeType: "image/jpeg", size: 4, kind: .photo, duration: nil)
+        var requestIndex = 0
+        let transport = CapturingTransport { request in
+            requestIndex += 1
+            if requestIndex == 1 {
+                XCTFail("Upload should use the upload transport")
+                return self.response(statusCode: 500, data: Data(), request: request)
+            }
+            return self.response(statusCode: 500, data: Data(), request: request)
+        }
+        transport.uploadHandler = { request, body in
+            XCTAssertEqual(request.url?.path, "/api/uploads")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+            XCTAssertTrue(request.value(forHTTPHeaderField: "Content-Type")?.contains("multipart/form-data; boundary=") == true)
+            XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("filename=\"photo.jpg\""))
+            XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("Content-Type: image/jpeg"))
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (Data("{\"media_url\":\"/api/media/item\",\"media_name\":\"photo.jpg\",\"media_mime_type\":\"image/jpeg\",\"media_size_bytes\":4,\"suggested_message_type\":\"photo\"}".utf8), response)
+        }
+        let client = APIClient(baseURL: URL(string: "https://example.com")!, transport: transport)
+        let uploaded = try await client.uploadChatAttachment(file, accessToken: "access-token")
+        XCTAssertEqual(uploaded.suggestedMessageType, "photo")
+        XCTAssertEqual(uploaded.mediaURL, "/api/media/item")
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            ChatAttachmentMessageRequest(file: file, upload: uploaded, replyToMessageID: "reply-id")
+        )) as? [String: Any]
+        XCTAssertEqual(encoded?["type"] as? String, "photo")
+        XCTAssertEqual(encoded?["media_url"] as? String, "/api/media/item")
+        XCTAssertEqual(encoded?["reply_to_message_id"] as? String, "reply-id")
+        let sticker = try XCTUnwrap(AraSticker.catalog.first { $0.id == "ara-alt" })
+        let stickerJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            ChatAttachmentMessageRequest(sticker: sticker, replyToMessageID: nil)
+        )) as? [String: Any])
+        XCTAssertEqual(stickerJSON["type"] as? String, "sticker")
+        XCTAssertEqual(stickerJSON["text"] as? String, "ara-alt")
+        XCTAssertNil(stickerJSON["media_url"])
+        XCTAssertEqual(requestIndex, 0)
+    }
+
+    func testAvatarUploadUsesDedicatedMultipartEndpoint() async throws {
+        let temporary = try ChatTemporaryFile(name: "avatar.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: temporary.url)
+        let file = ChatAttachmentFile(temporaryFile: temporary, mimeType: "image/jpeg", size: 4, kind: .photo, duration: nil)
+        let transport = CapturingTransport { request in
+            XCTFail("Avatar upload should use the upload transport")
+            return self.response(statusCode: 500, data: Data(), request: request)
+        }
+        transport.uploadHandler = { request, body in
+            XCTAssertEqual(request.url?.path, "/api/uploads/avatar")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+            XCTAssertTrue(request.value(forHTTPHeaderField: "Content-Type")?.contains("multipart/form-data; boundary=") == true)
+            let multipart = String(decoding: body, as: UTF8.self)
+            XCTAssertTrue(multipart.contains("name=\"file\"; filename=\"avatar.jpg\""))
+            XCTAssertTrue(multipart.contains("Content-Type: image/jpeg"))
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (
+                Data("{\"media_url\":\"/api/media/avatars/0f8fad5b-d9cb-469f-a165-70867728950e\",\"media_name\":\"avatar.jpg\",\"media_mime_type\":\"image/jpeg\",\"media_size_bytes\":4,\"suggested_message_type\":\"photo\"}".utf8),
+                response
+            )
+        }
+
+        let client = APIClient(baseURL: URL(string: "https://example.com")!, transport: transport)
+        let upload = try await client.uploadAvatar(file, accessToken: "access-token")
+
+        XCTAssertEqual(upload.mediaURL, "/api/media/avatars/0f8fad5b-d9cb-469f-a165-70867728950e")
+        XCTAssertEqual(upload.mediaMimeType, "image/jpeg")
+    }
+
+    func testPrivateAttachmentDownloadUsesBearerAndRejectsForeignOrigin() async throws {
+        let responseURL = URL(string: "https://aramsg.test/api/media/item")!
+        let transport = CapturingTransport { request in
+            XCTAssertEqual(request.url, responseURL)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+            return (Data([1, 2, 3]), HTTPURLResponse(url: responseURL, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let client = APIClient(baseURL: URL(string: "https://aramsg.test")!, transport: transport)
+        let downloaded = try await client.downloadPrivateMedia(path: "/api/media/item", accessToken: "access-token")
+        XCTAssertEqual(downloaded, Data([1, 2, 3]))
+        do {
+            _ = try await client.downloadPrivateMedia(path: "https://attacker.test/private", accessToken: "access-token")
+            XCTFail("Foreign origins must not receive a bearer token")
+        } catch let error as ChatAttachmentError {
+            guard case .invalidLink = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        do {
+            _ = try await client.downloadPrivateMedia(path: "//attacker.test/private", accessToken: "access-token")
+            XCTFail("Scheme-relative foreign origins must not receive a bearer token")
+        } catch let error as ChatAttachmentError {
+            guard case .invalidLink = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+    }
+
+    func testNavigationTabsMatchApprovedIOSStructure() {
+        XCTAssertEqual(AppTab.allCases.map(\.title), ["Главная", "Чаты", "Звонки", "Поиск", "Вы"])
+        XCTAssertEqual(AppTab.allCases.map(\.symbol), [
+            "house.fill",
+            "bubble.left.and.bubble.right.fill",
+            "phone.fill",
+            "magnifyingglass",
+            "person.crop.circle.fill",
+        ])
+        XCTAssertEqual(AppStore().selectedTab, .home)
+    }
+
+    func testLoginAndSessionRestoreUseRealKeychain() async throws {
+        let servicePrefix = try makeTestKeychainPrefix()
+        let store = KeychainSessionStore(servicePrefix: servicePrefix)
+        let deviceID = try store.deviceID()
+        XCTAssertTrue(deviceID.hasPrefix("ios-"))
+        XCTAssertNil(try store.loadSession())
+
+        let client = makeCapturingClient { request in
+            switch request.url?.path {
+            case "/api/auth/login":
+                let body = try XCTUnwrap(request.httpBody)
+                let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+                XCTAssertEqual(json["device_id"] as? String, deviceID)
+                return self.response(statusCode: 200, data: self.tokenPairJSON(access: "access-token", refresh: "refresh-token"), request: request)
+            case "/api/auth/refresh":
+                return self.response(statusCode: 200, data: self.tokenPairJSON(access: "new-access", refresh: "new-refresh"), request: request)
+            default:
+                XCTFail("Unexpected auth request")
+                return self.response(statusCode: 500, data: Data(), request: request)
+            }
+        }
+        let manager = SessionManager(client: client, store: store)
+        await manager.signIn(identifier: "user@example.com", password: "secret")
+        let session = try XCTUnwrap(manager.currentSession)
+        XCTAssertEqual(try store.loadSession(), session)
+
+        let reopenedStore = KeychainSessionStore(servicePrefix: servicePrefix)
+        XCTAssertEqual(try reopenedStore.deviceID(), deviceID)
+        let restoredManager = SessionManager(client: client, store: reopenedStore)
+        await restoredManager.bootstrap()
+        XCTAssertEqual(restoredManager.currentSession?.refreshToken, "new-refresh")
+        XCTAssertEqual(try reopenedStore.loadSession(), restoredManager.currentSession)
     }
 
     func testRegistrationEmailVerificationSendsExpectedJSONPayload() async throws {
@@ -91,7 +310,9 @@ final class AuthInfrastructureTests: XCTestCase {
 
     func testCompleteRegistrationStoresAuthenticatedSession() async throws {
         let verificationID = UUID(uuidString: "A0F8FAD5-B9CB-469F-A165-70867728950E")!
-        let store = InMemorySessionStore()
+        let servicePrefix = try makeTestKeychainPrefix()
+        let store = KeychainSessionStore(servicePrefix: servicePrefix)
+        let deviceID = try store.deviceID()
         let client = makeCapturingClient { request in
             XCTAssertEqual(request.url?.path, "/api/auth/register/complete")
             XCTAssertEqual(request.httpMethod, "POST")
@@ -104,7 +325,7 @@ final class AuthInfrastructureTests: XCTestCase {
             XCTAssertEqual(json["username"] as? String, "newuser")
             XCTAssertEqual(json["password"] as? String, "Secret1")
             XCTAssertEqual(json["pin"] as? String, "1234")
-            XCTAssertEqual(json["device_id"] as? String, "ios-test-device")
+            XCTAssertEqual(json["device_id"] as? String, deviceID)
             XCTAssertEqual(json["language"] as? String, "ru")
             XCTAssertEqual(json["registration_country"] as? String, "KZ")
             XCTAssertEqual(json["design_theme"] as? String, "halo")
@@ -133,8 +354,23 @@ final class AuthInfrastructureTests: XCTestCase {
         XCTAssertTrue(didRegister)
         XCTAssertEqual(manager.currentSession?.accessToken, "registration-access")
         XCTAssertEqual(manager.currentSession?.refreshToken, "registration-refresh")
-        XCTAssertEqual(store.session, manager.currentSession)
+        XCTAssertEqual(try KeychainSessionStore(servicePrefix: servicePrefix).loadSession(), manager.currentSession)
         XCTAssertNil(manager.registrationErrorMessage)
+    }
+
+    private func makeTestKeychainPrefix() throws -> String {
+        let prefix = "arachat.messenger.tests.\(UUID().uuidString)"
+        addTeardownBlock {
+            for suffix in ["session", "device-id"] {
+                let query: [String: Any] = [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: "\(prefix).\(suffix)"
+                ]
+                let status = SecItemDelete(query as CFDictionary)
+                XCTAssertTrue(status == errSecSuccess || status == errSecItemNotFound, "Keychain cleanup failed: \(status)")
+            }
+        }
+        return prefix
     }
 
     func testCurrentUserSendsBearerToken() async throws {
@@ -151,6 +387,155 @@ final class AuthInfrastructureTests: XCTestCase {
         XCTAssertEqual(user.username, "newprofile")
     }
 
+    func testProfileUpdateUsesSupportedEndpointAndPayload() async throws {
+        let client = makeCapturingClient { request in
+            XCTAssertEqual(request.url?.path, "/api/users/me/profile")
+            XCTAssertEqual(request.httpMethod, "PATCH")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+            let payload = try XCTUnwrap(request.httpBody)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+            XCTAssertEqual(json["display_name"] as? String, "Алина")
+            XCTAssertEqual(json["optional_phone"] as? String, "+77001234567")
+            XCTAssertEqual(json["phone_public"] as? Bool, false)
+            XCTAssertEqual(json.count, 3)
+            return self.response(statusCode: 200, data: self.userJSON(displayName: "Алина"), request: request)
+        }
+
+        let user = try await client.updateProfile(
+            ProfileUpdateRequest(displayName: "Алина", optionalPhone: "+77001234567", phonePublic: false),
+            accessToken: "access-token"
+        )
+
+        XCTAssertEqual(user.displayName, "Алина")
+    }
+
+    func testProfileUpdateSendsBuiltInAvatarFields() async throws {
+        let client = makeCapturingClient { request in
+            XCTAssertEqual(request.url?.path, "/api/users/me/profile")
+            let payload = try XCTUnwrap(request.httpBody)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+            XCTAssertEqual(json["avatar_type"] as? String, "built_in")
+            XCTAssertEqual(json["avatar_ref"] as? String, "animal-20")
+            XCTAssertNil(json["display_name"])
+            XCTAssertEqual(json.count, 2)
+            return self.response(statusCode: 200, data: self.userJSON(displayName: "Алина"), request: request)
+        }
+
+        _ = try await client.updateProfile(
+            ProfileUpdateRequest(avatarType: "built_in", avatarReference: "animal-20"),
+            accessToken: "access-token"
+        )
+    }
+
+    func testProfileManagerUploadsAvatarThenPatchesAndPersistsUpdatedSession() async throws {
+        let initialSession = makeSession(access: "access-token", refresh: "refresh-token")
+        let store = InMemorySessionStore(session: initialSession)
+        let temporary = try ChatTemporaryFile(name: "avatar.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: temporary.url)
+        let file = ChatAttachmentFile(temporaryFile: temporary, mimeType: "image/jpeg", size: 4, kind: .photo, duration: nil)
+        var patchCount = 0
+        let transport = CapturingTransport { request in
+            switch request.url?.path {
+            case "/api/auth/refresh":
+                return self.response(
+                    statusCode: 200,
+                    data: self.tokenPairJSON(access: "refreshed-access", refresh: "refreshed-refresh"),
+                    request: request
+                )
+            case "/api/users/me/profile":
+                patchCount += 1
+                let payload = try XCTUnwrap(request.httpBody)
+                let json = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer refreshed-access")
+                XCTAssertEqual(json["avatar_type"] as? String, "uploaded")
+                XCTAssertEqual(json["avatar_ref"] as? String, "/api/media/avatars/0f8fad5b-d9cb-469f-a165-70867728950e")
+                XCTAssertEqual(json["display_name"] as? String, "Тестовый пользователь")
+                return self.response(
+                    statusCode: 200,
+                    data: self.userJSON(
+                        displayName: "Тестовый пользователь",
+                        avatarType: "uploaded",
+                        avatarReference: "/api/media/avatars/0f8fad5b-d9cb-469f-a165-70867728950e"
+                    ),
+                    request: request
+                )
+            default:
+                XCTFail("Unexpected request: \(request.url?.path ?? "nil")")
+                return self.response(statusCode: 500, data: Data(), request: request)
+            }
+        }
+        transport.uploadHandler = { request, _ in
+            XCTAssertEqual(request.url?.path, "/api/uploads/avatar")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer refreshed-access")
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (
+                Data("{\"media_url\":\"/api/media/avatars/0f8fad5b-d9cb-469f-a165-70867728950e\",\"media_name\":\"avatar.jpg\",\"media_mime_type\":\"image/jpeg\",\"media_size_bytes\":4,\"suggested_message_type\":\"photo\"}".utf8),
+                response
+            )
+        }
+        let manager = SessionManager(
+            client: APIClient(baseURL: URL(string: "https://example.com")!, transport: transport),
+            store: store
+        )
+        await manager.bootstrap()
+
+        try await manager.updateProfile(
+            displayName: "Тестовый пользователь",
+            optionalPhone: nil,
+            phonePublic: false,
+            avatarFile: file
+        )
+
+        XCTAssertEqual(patchCount, 1)
+        XCTAssertEqual(manager.currentSession?.user.profile?.avatarType, "uploaded")
+        XCTAssertEqual(manager.currentSession?.user.profile?.avatarReference, "/api/media/avatars/0f8fad5b-d9cb-469f-a165-70867728950e")
+        XCTAssertEqual(store.session, manager.currentSession)
+    }
+
+    func testCallHistoryAndIceConfigurationUseSupportedEndpoints() async throws {
+        var requestIndex = 0
+        let client = makeCapturingClient { request in
+            requestIndex += 1
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+            if requestIndex == 1 {
+                XCTAssertEqual(request.url?.path, "/api/calls/history")
+                XCTAssertEqual(request.httpMethod, "GET")
+                let data = Data("""
+                [{
+                  "id":"0f8fad5b-d9cb-469f-a165-70867728950e",
+                  "call_id":"call-history-1",
+                  "chat_id":"0f8fad5b-d9cb-469f-a165-70867728951e",
+                  "call_type":"audio",
+                  "direction":"outgoing",
+                  "outcome":"completed",
+                  "peer":{"id":"0f8fad5b-d9cb-469f-a165-70867728952e","display_name":"Алина","username":"alina","avatar_type":"built_in","avatar_ref":"animal-01","is_official":false},
+                  "started_at":"2026-12-30T08:00:00Z",
+                  "connected_at":"2026-12-30T08:00:03Z",
+                  "ended_at":"2026-12-30T08:02:00Z",
+                  "duration_seconds":117
+                }]
+                """.utf8)
+                return self.response(statusCode: 200, data: data, request: request)
+            }
+            XCTAssertEqual(request.url?.path, "/api/calls/ice-servers")
+            XCTAssertEqual(request.httpMethod, "GET")
+            let data = Data("""
+            {"ice_servers":[{"urls":["turn:turn.example:3478?transport=udp","turn:turn.example:3478?transport=tcp"],"username":"expires:user","credential":"signed"}],"ice_transport_policy":"relay","expires_at":"2026-12-30T09:00:00Z"}
+            """.utf8)
+            return self.response(statusCode: 200, data: data, request: request)
+        }
+
+        let history = try await client.callHistory(accessToken: "access-token")
+        XCTAssertEqual(history.count, 1)
+        XCTAssertEqual(history[0].peer.displayName, "Алина")
+        XCTAssertEqual(history[0].direction, "outgoing")
+        XCTAssertEqual(history[0].durationSeconds, 117)
+        let ice = try await client.callIceConfiguration(accessToken: "access-token")
+        XCTAssertEqual(ice.iceTransportPolicy, "relay")
+        XCTAssertEqual(ice.iceServers.first?.urls.count, 2)
+        XCTAssertEqual(requestIndex, 2)
+    }
+
     func testChatsSendBearerTokenAndDecodeFullChatContract() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/chats")
@@ -165,8 +550,8 @@ final class AuthInfrastructureTests: XCTestCase {
         XCTAssertEqual(chats[0].displayTitle, "Алина")
         XCTAssertEqual(chats[0].previewText(currentUserID: "current-user"), "Вы: Привет")
         XCTAssertEqual(chats[1].displayTitle, "Команда")
-        XCTAssertEqual(chats[2].previewText(currentUserID: "current-user"), "Зашифрованное сообщение")
-        XCTAssertFalse(chats[2].isMainListSupported)
+        XCTAssertEqual(chats[2].previewText(currentUserID: "current-user"), "Новости")
+        XCTAssertTrue(chats[2].isMainListSupported)
     }
 
     func testLoadChatsRefreshesOnceAndFiltersUnsupportedTypes() async throws {
@@ -201,10 +586,37 @@ final class AuthInfrastructureTests: XCTestCase {
         await manager.loadChats()
 
         XCTAssertEqual(requestCount, 4)
-        XCTAssertEqual(manager.chats.map(\.id), ["direct-chat", "group-chat"])
+        XCTAssertEqual(manager.chats.map(\.id), ["direct-chat", "group-chat", "branch-chat"])
         XCTAssertEqual(manager.currentSession?.accessToken, "renewed-access")
         XCTAssertEqual(store.session?.refreshToken, "renewed-refresh")
         XCTAssertNil(manager.chatsErrorMessage)
+    }
+
+    func testChannelDirectoryAndMemberListUseExpectedEndpoints() async throws {
+        let chatID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
+        var requestIndex = 0
+        let client = makeClient { request in
+            requestIndex += 1
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+            if requestIndex == 1 {
+                XCTAssertEqual(request.url?.path, "/api/chats/branches/public")
+                XCTAssertEqual(request.httpMethod, "GET")
+                return (200, self.chatsJSON())
+            }
+            XCTAssertEqual(request.url?.path, "/api/chats/groups/\(chatID.uuidString.lowercased())/members")
+            XCTAssertEqual(request.httpMethod, "GET")
+            let json = """
+            [{"user_id":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","display_name":"Алина","username":"alina","avatar_type":"built_in","avatar_ref":"person-01","role":"owner","joined_at":"2026-12-01T10:00:00Z"}]
+            """
+            return (200, Data(json.utf8))
+        }
+
+        let channels = try await client.publicChannels(accessToken: "access-token")
+        let members = try await client.chatMembers(chatID: chatID, isChannel: false, accessToken: "access-token")
+        XCTAssertEqual(channels.filter { $0.type == "branch" }.map(\.displayTitle), ["Ara News"])
+        XCTAssertEqual(members.first?.displayName, "Алина")
+        XCTAssertEqual(members.first?.role, "owner")
+        XCTAssertEqual(requestIndex, 2)
     }
 
     func testForbiddenChatResponsePreservesSession() async throws {
@@ -269,7 +681,7 @@ final class AuthInfrastructureTests: XCTestCase {
         XCTAssertNil(store.session)
     }
 
-    func testMessagesDecodeEncryptedContentAsPlaceholder() async throws {
+    func testMessagesDecodeTextContent() async throws {
         let client = makeClient { request in
             XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages")
             XCTAssertEqual(request.httpMethod, "GET")
@@ -279,8 +691,8 @@ final class AuthInfrastructureTests: XCTestCase {
 
         let messages = try await client.messages(chatID: "direct-chat", accessToken: "access-token")
 
-        XCTAssertEqual(messages.map(\.id), ["incoming-encrypted", "outgoing-text"])
-        XCTAssertEqual(messages[0].displayText, "Зашифрованное сообщение")
+        XCTAssertEqual(messages.map(\.id), ["incoming-text", "outgoing-text"])
+        XCTAssertEqual(messages[0].displayText, "Привет")
         XCTAssertEqual(messages[1].displayText, "Проверка")
     }
 
@@ -323,8 +735,8 @@ final class AuthInfrastructureTests: XCTestCase {
             let json = try XCTUnwrap(object as? [String: Any])
             XCTAssertEqual(json["text"] as? String, "Проверка")
             XCTAssertEqual(json["type"] as? String, "text")
-            XCTAssertEqual(json["encryption_state"] as? String, "plain_web_core")
-            XCTAssertEqual(json.count, 3)
+            XCTAssertNil(json["encryption_state"])
+            XCTAssertEqual(json.count, 2)
 
             return self.response(statusCode: 200, data: self.messageJSON(id: "outgoing-text", senderID: "current-user", payload: "Проверка"), request: request)
         }
@@ -336,7 +748,146 @@ final class AuthInfrastructureTests: XCTestCase {
         )
 
         XCTAssertEqual(message.id, "outgoing-text")
-        XCTAssertEqual(message.encryptionState, "plain_web_core")
+    }
+
+    func testReplyPlainTextMessageIncludesReplyMessageID() async throws {
+        let client = makeCapturingClient { request in
+            XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+
+            let payload = try XCTUnwrap(request.httpBody)
+            let object = try JSONSerialization.jsonObject(with: payload)
+            let json = try XCTUnwrap(object as? [String: Any])
+            XCTAssertEqual(json["text"] as? String, "Ответ")
+            XCTAssertEqual(json["type"] as? String, "text")
+            XCTAssertEqual(json["reply_to_message_id"] as? String, "incoming-text")
+            XCTAssertEqual(json.count, 3)
+
+            return self.response(
+                statusCode: 200,
+                data: self.messageJSON(id: "reply-text", senderID: "current-user", payload: "Ответ"),
+                request: request
+            )
+        }
+
+        let message = try await client.sendPlainTextMessage(
+            chatID: "direct-chat",
+            text: "Ответ",
+            replyToMessageID: "incoming-text",
+            accessToken: "access-token"
+        )
+
+        XCTAssertEqual(message.id, "reply-text")
+    }
+
+    func testMessageActionEndpointsUseExpectedMethodsBodiesAndAuthorization() async throws {
+        var requestIndex = 0
+        let client = makeCapturingClient { request in
+            requestIndex += 1
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token")
+
+            switch requestIndex {
+            case 1:
+                XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages/outgoing-text")
+                XCTAssertEqual(request.httpMethod, "PATCH")
+                let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+                XCTAssertEqual(json["text"] as? String, "Изменено")
+                XCTAssertEqual(json.count, 1)
+                return self.response(
+                    statusCode: 200,
+                    data: self.messageJSON(id: "outgoing-text", senderID: "current-user", payload: "Изменено"),
+                    request: request
+                )
+            case 2:
+                XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages/outgoing-text")
+                XCTAssertEqual(request.httpMethod, "DELETE")
+                XCTAssertNil(request.httpBody)
+                return self.response(
+                    statusCode: 200,
+                    data: self.messageJSON(id: "outgoing-text", senderID: "current-user", payload: "Изменено"),
+                    request: request
+                )
+            case 3:
+                XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages/outgoing-text/reactions")
+                XCTAssertEqual(request.httpMethod, "POST")
+                let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+                XCTAssertEqual(json["emoji"] as? String, "👍")
+                XCTAssertEqual(json.count, 1)
+                return self.response(
+                    statusCode: 200,
+                    data: self.messageJSON(id: "outgoing-text", senderID: "current-user", payload: "Изменено"),
+                    request: request
+                )
+            case 4:
+                XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages/outgoing-text/pin")
+                XCTAssertEqual(request.httpMethod, "POST")
+                XCTAssertNil(request.httpBody)
+                return self.response(statusCode: 200, data: self.chatsJSONDirectOnly(pinnedMessageID: "outgoing-text"), request: request)
+            default:
+                XCTFail("Unexpected request")
+                return self.response(statusCode: 500, data: Data(), request: request)
+            }
+        }
+
+        _ = try await client.editTextMessage(
+            chatID: "direct-chat",
+            messageID: "outgoing-text",
+            text: "Изменено",
+            accessToken: "access-token"
+        )
+        _ = try await client.deleteMessage(
+            chatID: "direct-chat",
+            messageID: "outgoing-text",
+            accessToken: "access-token"
+        )
+        _ = try await client.toggleReaction(
+            chatID: "direct-chat",
+            messageID: "outgoing-text",
+            emoji: "👍",
+            accessToken: "access-token"
+        )
+        _ = try await client.togglePin(
+            chatID: "direct-chat",
+            messageID: "outgoing-text",
+            accessToken: "access-token"
+        )
+
+        XCTAssertEqual(requestIndex, 4)
+    }
+
+    func testLoadingMessagesMarksReadOnlyForActiveChat() async throws {
+        let store = InMemorySessionStore()
+        var requestCount = 0
+        let client = makeClient { request in
+            requestCount += 1
+
+            switch requestCount {
+            case 1:
+                return (200, self.tokenPairJSON(access: "access-token", refresh: "refresh-token"))
+            case 2:
+                XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages")
+                return (200, self.messagesJSON())
+            case 3:
+                XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/messages")
+                return (200, self.messagesJSON())
+            case 4:
+                XCTAssertEqual(request.url?.path, "/api/chats/direct-chat/read")
+                return (200, Data("[]".utf8))
+            default:
+                XCTFail("Unexpected request")
+                return (500, Data())
+            }
+        }
+        let manager = SessionManager(client: client, store: store)
+
+        await manager.signIn(identifier: "user@example.com", password: "secret")
+        await manager.loadMessages(chatID: "direct-chat")
+        XCTAssertEqual(requestCount, 2)
+
+        manager.setActiveChat("direct-chat")
+        await manager.loadMessages(chatID: "direct-chat")
+        XCTAssertEqual(requestCount, 4)
     }
 
     func testMarkMessagesReadSendsUniqueMessageIDs() async throws {
@@ -348,14 +899,14 @@ final class AuthInfrastructureTests: XCTestCase {
             let payload = try XCTUnwrap(request.httpBody)
             let object = try JSONSerialization.jsonObject(with: payload)
             let json = try XCTUnwrap(object as? [String: Any])
-            XCTAssertEqual(json["message_ids"] as? [String], ["incoming-encrypted"])
+            XCTAssertEqual(json["message_ids"] as? [String], ["incoming-text"])
 
             return self.response(statusCode: 200, data: Data("[]".utf8), request: request)
         }
 
         let marked = try await client.markMessagesRead(
             chatID: "direct-chat",
-            messageIDs: ["incoming-encrypted"],
+            messageIDs: ["incoming-text"],
             accessToken: "access-token"
         )
 
@@ -593,7 +1144,11 @@ final class AuthInfrastructureTests: XCTestCase {
         return Data(json.utf8)
     }
 
-    private func userJSON(displayName: String) -> Data {
+    private func userJSON(
+        displayName: String,
+        avatarType: String = "built_in",
+        avatarReference: String = "animal-01"
+    ) -> Data {
         let json = """
         {
           "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
@@ -606,8 +1161,8 @@ final class AuthInfrastructureTests: XCTestCase {
           "profile": {
             "display_name": "\(displayName)",
             "username": "newprofile",
-            "avatar_type": "built_in",
-            "avatar_ref": "animal-01",
+            "avatar_type": "\(avatarType)",
+            "avatar_ref": "\(avatarReference)",
             "optional_phone": null,
             "email": "user@example.com",
             "email_verified": true,
@@ -650,7 +1205,6 @@ final class AuthInfrastructureTests: XCTestCase {
               "type": "text",
               "payload": "Привет",
               "media_name": null,
-              "encryption_state": "plain_web_core",
               "created_at": "2026-12-05T10:30:00Z"
             },
             "pinned_message": null,
@@ -706,9 +1260,8 @@ final class AuthInfrastructureTests: XCTestCase {
               "id": "message-branch",
               "sender_id": "official-user",
               "type": "text",
-              "payload": "",
+              "payload": "Новости",
               "media_name": null,
-              "encryption_state": "e2ee_web_v1",
               "created_at": "2026-12-05T08:30:00Z"
             },
             "pinned_message": null,
@@ -731,11 +1284,60 @@ final class AuthInfrastructureTests: XCTestCase {
         return Data(json.utf8)
     }
 
+    private func chatsJSONDirectOnly(pinnedMessageID: String?) -> Data {
+        let pinnedValue = pinnedMessageID.map { "\"\($0)\"" } ?? "null"
+        let json = """
+        {
+          "id": "direct-chat",
+          "type": "direct",
+          "created_at": "2026-12-05T08:00:00Z",
+          "updated_at": "2026-12-05T10:30:00Z",
+          "last_message_id": "message-direct",
+          "pinned_message_id": \(pinnedValue),
+          "participant_ids": ["current-user", "peer-user"],
+          "peer": {
+            "id": "peer-user",
+            "display_name": "Алина",
+            "username": "alina",
+            "avatar_type": "built_in",
+            "avatar_ref": "person-01",
+            "is_online": true,
+            "last_seen_at": null,
+            "active_platforms": ["iphone"],
+            "is_official": false
+          },
+          "last_message": {
+            "id": "message-direct",
+            "sender_id": "current-user",
+            "type": "text",
+            "payload": "Привет",
+            "media_name": null,
+            "created_at": "2026-12-05T10:30:00Z"
+          },
+          "pinned_message": null,
+          "unread_count": 0,
+          "title": null,
+          "slug": null,
+          "description": null,
+          "avatar_ref": null,
+          "is_official": false,
+          "is_private": false,
+          "is_subscribed": true,
+          "subscriber_count": 0,
+          "can_post": true,
+          "current_role": null,
+          "notifications_enabled": true,
+          "wallpaper_id": "default"
+        }
+        """
+        return Data(json.utf8)
+    }
+
     private func messagesJSON() -> Data {
         let json = """
         [
           {
-            "id": "incoming-encrypted",
+            "id": "incoming-text",
             "chat_id": "direct-chat",
             "sender_id": "peer-user",
             "author": {
@@ -747,13 +1349,12 @@ final class AuthInfrastructureTests: XCTestCase {
               "is_official": false
             },
             "type": "text",
-            "payload": "ciphertext",
+            "payload": "Привет",
             "media_url": null,
             "media_name": null,
             "media_mime_type": null,
             "media_size_bytes": null,
             "duration_seconds": null,
-            "encryption_state": "e2ee_web_v1",
             "delivery_status": "received",
             "reply_to": null,
             "reactions": [],
@@ -776,7 +1377,6 @@ final class AuthInfrastructureTests: XCTestCase {
             "media_mime_type": null,
             "media_size_bytes": null,
             "duration_seconds": null,
-            "encryption_state": "plain_web_core",
             "delivery_status": "sent",
             "reply_to": null,
             "reactions": [],
@@ -806,7 +1406,6 @@ final class AuthInfrastructureTests: XCTestCase {
           "media_mime_type": null,
           "media_size_bytes": null,
           "duration_seconds": null,
-          "encryption_state": "plain_web_core",
           "delivery_status": "sent",
           "reply_to": null,
           "reactions": [],
@@ -871,6 +1470,7 @@ private final class InMemorySessionStore: AuthSessionStoring {
 
 private final class CapturingTransport: HTTPTransport {
     private let handler: (URLRequest) throws -> (Data, URLResponse)
+    var uploadHandler: ((URLRequest, Data) throws -> (Data, URLResponse))?
 
     init(handler: @escaping (URLRequest) throws -> (Data, URLResponse)) {
         self.handler = handler
@@ -878,6 +1478,10 @@ private final class CapturingTransport: HTTPTransport {
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try handler(request)
+    }
+
+    func upload(for request: URLRequest, fromFile url: URL) async throws -> (Data, URLResponse) {
+        try XCTUnwrap(uploadHandler)(request, Data(contentsOf: url))
     }
 }
 

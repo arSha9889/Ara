@@ -52,7 +52,7 @@ actor APIClient {
         method: HTTPMethod = .get,
         accessToken: String? = nil
     ) async throws -> Response {
-        try await execute(path: path, method: method, body: nil, accessToken: accessToken)
+        try await execute(path: path, method: method, body: nil, contentType: nil, accessToken: accessToken)
     }
 
     func request<Response: Decodable & Sendable, Body: Encodable & Sendable>(
@@ -68,21 +68,47 @@ actor APIClient {
             throw APIError.decoding(error.localizedDescription)
         }
 
-        return try await execute(path: path, method: method, body: data, accessToken: accessToken)
+        return try await execute(path: path, method: method, body: data, contentType: "application/json", accessToken: accessToken)
+    }
+
+    func upload<Response: Decodable & Sendable>(
+        path: String,
+        fileName: String,
+        mimeType: String,
+        fileData: Data,
+        accessToken: String
+    ) async throws -> Response {
+        let boundary = "Boundary-\(UUID().uuidString)"
+        let escapedFileName = fileName.replacingOccurrences(of: "\"", with: "")
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(escapedFileName)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
+        body.append(fileData)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+
+        return try await execute(
+            path: path,
+            method: .post,
+            body: body,
+            contentType: "multipart/form-data; boundary=\(boundary)",
+            accessToken: accessToken
+        )
     }
 
     private func execute<Response: Decodable & Sendable>(
         path: String,
         method: HTTPMethod,
         body: Data?,
+        contentType: String?,
         accessToken: String?
     ) async throws -> Response {
         var request = URLRequest(url: try configuration.url(for: path))
         request.httpMethod = method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        if body != nil {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let contentType {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
 
         if let accessToken {

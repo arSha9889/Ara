@@ -188,6 +188,36 @@ struct LogoutRequest: Encodable {
     }
 }
 
+struct ProfileUpdateRequest: Encodable {
+    let displayName: String?
+    let optionalPhone: String?
+    let phonePublic: Bool?
+    let avatarType: String?
+    let avatarReference: String?
+
+    enum CodingKeys: String, CodingKey {
+        case displayName = "display_name"
+        case optionalPhone = "optional_phone"
+        case phonePublic = "phone_public"
+        case avatarType = "avatar_type"
+        case avatarReference = "avatar_ref"
+    }
+
+    init(
+        displayName: String? = nil,
+        optionalPhone: String? = nil,
+        phonePublic: Bool? = nil,
+        avatarType: String? = nil,
+        avatarReference: String? = nil
+    ) {
+        self.displayName = displayName
+        self.optionalPhone = optionalPhone
+        self.phonePublic = phonePublic
+        self.avatarType = avatarType
+        self.avatarReference = avatarReference
+    }
+}
+
 struct EmailVerificationStartRequest: Encodable {
     let email: String
     let deviceID: String

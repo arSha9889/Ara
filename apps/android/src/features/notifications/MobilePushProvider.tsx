@@ -8,6 +8,7 @@ import {
   getNotificationPermissionStatus,
   pushClientIsAvailable,
   requestNotificationPermission,
+  shouldRequestRestoredPushPermission,
   subscribeToMobilePushToken,
 } from './pushClient';
 
@@ -61,7 +62,8 @@ export function MobilePushProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        if (!shouldRequestPermission) {
+        const restoredPermission = await shouldRequestRestoredPushPermission();
+        if (!active || request !== permissionStatusRequest.current || (!shouldRequestPermission && !restoredPermission)) {
           return;
         }
 

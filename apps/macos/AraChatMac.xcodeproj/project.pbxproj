@@ -30,8 +30,6 @@
 		200000000000000000000021 /* WorkspaceViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 320000000000000000000020 /* WorkspaceViewModelTests.swift */; };
 		200000000000000000000022 /* WorkspaceRealtimeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310000000000000000000021 /* WorkspaceRealtimeCoordinator.swift */; };
 		200000000000000000000023 /* WorkspaceRealtimeCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 320000000000000000000021 /* WorkspaceRealtimeCoordinatorTests.swift */; };
-		200000000000000000000024 /* E2EE.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310000000000000000000022 /* E2EE.swift */; };
-		200000000000000000000025 /* E2EECryptoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 320000000000000000000022 /* E2EECryptoTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,11 +65,9 @@
 		31000000000000000000000F /* ChatService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMac/Features/Chats/ChatService.swift; sourceTree = "<group>"; };
 		310000000000000000000020 /* WorkspaceViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMac/Features/Workspace/WorkspaceViewModel.swift; sourceTree = "<group>"; };
 		310000000000000000000021 /* WorkspaceRealtimeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMac/Features/Workspace/WorkspaceRealtimeCoordinator.swift; sourceTree = "<group>"; };
-		310000000000000000000022 /* E2EE.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMac/Core/E2EE/E2EE.swift; sourceTree = "<group>"; };
 		320000000000000000000001 /* APIModelCodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMacTests/APIModelCodingTests.swift; sourceTree = "<group>"; };
 		320000000000000000000020 /* WorkspaceViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMacTests/WorkspaceViewModelTests.swift; sourceTree = "<group>"; };
 		320000000000000000000021 /* WorkspaceRealtimeCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMacTests/WorkspaceRealtimeCoordinatorTests.swift; sourceTree = "<group>"; };
-		320000000000000000000022 /* E2EECryptoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatMacTests/E2EECryptoTests.swift; sourceTree = "<group>"; };
 		330000000000000000000001 /* AraChat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AraChat.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		330000000000000000000002 /* AraChatMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AraChatMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -128,7 +124,6 @@
 				31000000000000000000000F /* ChatService.swift */,
 				310000000000000000000020 /* WorkspaceViewModel.swift */,
 				310000000000000000000021 /* WorkspaceRealtimeCoordinator.swift */,
-				310000000000000000000022 /* E2EE.swift */,
 			);
 			name = AraChatMac;
 			sourceTree = "<group>";
@@ -139,7 +134,6 @@
 				320000000000000000000001 /* APIModelCodingTests.swift */,
 				320000000000000000000020 /* WorkspaceViewModelTests.swift */,
 				320000000000000000000021 /* WorkspaceRealtimeCoordinatorTests.swift */,
-				320000000000000000000022 /* E2EECryptoTests.swift */,
 			);
 			name = AraChatMacTests;
 			sourceTree = "<group>";
@@ -281,7 +275,6 @@
 				200000000000000000000013 /* ChatService.swift in Sources */,
 				200000000000000000000020 /* WorkspaceViewModel.swift in Sources */,
 				200000000000000000000022 /* WorkspaceRealtimeCoordinator.swift in Sources */,
-				200000000000000000000024 /* E2EE.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -292,7 +285,6 @@
 				20000000000000000000000F /* APIModelCodingTests.swift in Sources */,
 				200000000000000000000021 /* WorkspaceViewModelTests.swift in Sources */,
 				200000000000000000000023 /* WorkspaceRealtimeCoordinatorTests.swift in Sources */,
-				200000000000000000000025 /* E2EECryptoTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

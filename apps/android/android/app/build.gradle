@@ -2,6 +2,13 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+// Firebase configuration is local; RuStore builds and unconfigured debug builds
+// remain usable without it. A direct release must never silently omit it.
+def firebaseConfigPresent = file("google-services.json").isFile()
+if (firebaseConfigPresent) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -88,6 +95,14 @@ def missingReleaseSigningProperties = releaseSigningPropertyNames.findAll { prop
 def releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
     taskName.toLowerCase().contains("release")
 }
+def directReleaseRequested = gradle.startParameter.taskNames.any { taskName ->
+    def name = taskName.toLowerCase()
+    name.contains("release") && !name.contains("rustore")
+}
+
+if (directReleaseRequested && !firebaseConfigPresent) {
+    throw new GradleException("Direct release requires android/app/google-services.json for Firebase Push.")
+}
 
 if (releaseTaskRequested && !missingReleaseSigningProperties.isEmpty()) {
     throw new GradleException(
@@ -135,8 +150,8 @@ android {
     productFlavors {
         direct {
             dimension = "distribution"
-            versionCode = 11
-            versionName = "1.1"
+            versionCode = 12
+            versionName = "1.1.1"
             buildConfigField "String", "DISTRIBUTION_CHANNEL", '"direct"'
         }
         rustore {
@@ -193,6 +208,8 @@ dependencies {
 
     implementation("ru.rustore.sdk:universalpush:7.4.1")
     implementation("ru.rustore.sdk:universalrustore:7.4.1")
+    implementation("ru.rustore.sdk:universalfcm:7.4.1")
+    implementation("com.google.firebase:firebase-common:20.0.0")
 
     testImplementation("junit:junit:4.13.2")
 }

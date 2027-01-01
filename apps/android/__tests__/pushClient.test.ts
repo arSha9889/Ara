@@ -34,7 +34,7 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-test('returns only RuStore tokens and ignores disabled Firebase tokens', async () => {
+test('maps RuStore and Firebase tokens while ignoring unknown providers', async () => {
   nativePush.getTokens.mockResolvedValue({
     firebase: 'f'.repeat(32),
     rustore: 'r'.repeat(32),
@@ -42,6 +42,7 @@ test('returns only RuStore tokens and ignores disabled Firebase tokens', async (
   });
 
   await expect(getMobilePushTokens()).resolves.toEqual([
+    { provider: 'fcm', token: 'f'.repeat(32) },
     { provider: 'rustore', token: 'r'.repeat(32) },
   ]);
 });

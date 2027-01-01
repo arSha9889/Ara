@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DirectChatCreateRequest(BaseModel):
@@ -11,6 +11,8 @@ class DirectChatCreateRequest(BaseModel):
 
 
 class MessageCreateRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
     text: str = Field(default='', max_length=524288)
     type: str = Field(default='text', max_length=32)
     reply_to_message_id: UUID | None = None
@@ -19,7 +21,6 @@ class MessageCreateRequest(BaseModel):
     media_mime_type: str | None = Field(default=None, max_length=128)
     media_size_bytes: int | None = Field(default=None, ge=0)
     duration_seconds: int | None = Field(default=None, ge=0)
-    encryption_state: Literal['plain_web_core', 'e2ee_web_v1'] = 'plain_web_core'
 
 
 class MessageUpdateRequest(BaseModel):
@@ -42,16 +43,6 @@ class ChatBulkHideOut(BaseModel):
     hidden_count: int
 
 
-class ChatE2eeKeyOut(BaseModel):
-    user_id: UUID
-    device_id: str
-    encryption_public_key: str
-    signing_public_key: str
-    algorithm: str
-    envelope_version: int
-    updated_at: datetime
-
-
 class MessageReactionOut(BaseModel):
     emoji: str
     count: int
@@ -64,7 +55,6 @@ class MessageReplyOut(BaseModel):
     type: str
     payload: str
     media_name: str | None
-    encryption_state: str
     deleted_at: datetime | None
 
 
@@ -95,7 +85,6 @@ class ChatPreviewMessageOut(BaseModel):
     type: str
     payload: str
     media_name: str | None
-    encryption_state: str
     created_at: datetime
 
 
@@ -242,7 +231,6 @@ class MessageOut(BaseModel):
     media_mime_type: str | None
     media_size_bytes: int | None
     duration_seconds: int | None
-    encryption_state: str
     delivery_status: str
     reply_to: MessageReplyOut | None = None
     reactions: list[MessageReactionOut]

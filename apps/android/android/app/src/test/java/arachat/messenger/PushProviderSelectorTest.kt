@@ -11,13 +11,14 @@ class PushProviderSelectorTest {
       AndroidPushProvider.RUSTORE,
       PushProviderSelector.select("ru.vk.store"),
     )
-    assertNull(PushProviderSelector.select("ru.vk.store.beta"))
+    assertEquals(AndroidPushProvider.FCM, PushProviderSelector.select("ru.vk.store.beta"))
   }
 
   @Test
-  fun `disables mobile push for Google Play direct and unknown installations`() {
-    assertNull(PushProviderSelector.select("com.android.vending"))
-    assertNull(PushProviderSelector.select(null))
+  fun `selects Firebase for Google Play direct and unknown installations`() {
+    assertEquals(AndroidPushProvider.FCM, PushProviderSelector.select("com.android.vending"))
+    assertEquals(AndroidPushProvider.FCM, PushProviderSelector.select("com.android.packageinstaller"))
+    assertEquals(AndroidPushProvider.FCM, PushProviderSelector.select(null))
   }
 
   @Test

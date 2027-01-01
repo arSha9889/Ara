@@ -99,7 +99,6 @@ const targetMessage: ChatMessage = {
   media_mime_type: null,
   media_size_bytes: null,
   duration_seconds: null,
-  encryption_state: 'plain_web_core',
   delivery_status: 'received',
   created_at: '2026-09-26T15:00:00Z',
   edited_at: null,

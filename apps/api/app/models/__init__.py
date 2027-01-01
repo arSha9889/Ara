@@ -4,7 +4,7 @@ from app.models.chats import BranchComment, Chat, ChatParticipant, ChatPreferenc
 from app.models.news import ProjectNews, ProjectNewsTranslation
 from app.models.oauth import OAuthAttempt, OAuthIdentity
 from app.models.safety import ContentReport, UserBlock
-from app.models.security import E2eeWebKey, PasswordCredential, RecoveryCode, TrustedDevicePin
+from app.models.security import PasswordCredential, RecoveryCode, TrustedDevicePin
 from app.models.sessions import LoginHistory, Session
 from app.models.storage import StoredObject
 from app.models.support import SupportMessage, SupportTicket, SupportTicketCounter
@@ -19,7 +19,6 @@ __all__ = [
     'ChatParticipant',
     'ChatPreference',
     'ContentReport',
-    'E2eeWebKey',
     'EmailVerification',
     'LoginHistory',
     'Message',

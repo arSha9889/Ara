@@ -323,11 +323,11 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Очистить поиск" } }
       }
     },
-    "workspace.composerUnavailable" : {
+    "workspace.addAttachment" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Message sending will appear here after its native implementation is ready." } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Хабарлама жіберу жергілікті іске асыру дайын болғаннан кейін қолжетімді болады." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Отправка сообщений появится здесь после готовности нативной реализации." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add attachment" } },
+        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Тіркеме қосу" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить вложение" } }
       }
     },
     "workspace.directChat" : {
@@ -337,81 +337,11 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Личный чат" } }
       }
     },
-    "workspace.directComposerUnavailable" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sending is unavailable until end-to-end encryption compatibility is verified." } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "End-to-end шифрлаудың үйлесімділігі тексерілгенше жіберу қолжетімсіз." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Отправка недоступна до проверки совместимости сквозного шифрования." } }
-      }
-    },
-    "workspace.encryptionChecking" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Setting up end-to-end encryption…" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Ұштан-ұшқа шифрлау реттелуде…" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Настраиваем сквозное шифрование…" } }
-      }
-    },
     "workspace.edited" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Edited" } },
         "kk" : { "stringUnit" : { "state" : "translated", "value" : "Өзгертілді" } },
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Изменено" } }
-      }
-    },
-    "workspace.encryptedMessage" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Encrypted message" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Шифрланған хабарлама" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Зашифрованное сообщение" } }
-      }
-    },
-    "workspace.messageEncryptionKeyChanged" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sender security key changed" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Жіберушінің қауіпсіздік кілті өзгерді" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Ключ безопасности отправителя изменён" } }
-      }
-    },
-    "workspace.messageEncryptionUnavailable" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Encrypted message unavailable" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Шифрланған хабарлама қолжетімсіз" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Зашифрованное сообщение недоступно" } }
-      }
-    },
-    "workspace.messageEncryptionUnverified" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sender device is unverified" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Жіберуші құрылғысы расталмаған" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Устройство отправителя не подтверждено" } }
-      }
-    },
-    "workspace.messageEncryptionVerified" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sender device verified" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Жіберуші құрылғысы расталды" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Устройство отправителя подтверждено" } }
-      }
-    },
-    "workspace.encryptionReady" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "End-to-end encryption is set up" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Ұштан-ұшқа шифрлау реттелді" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сквозное шифрование настроено" } }
-      }
-    },
-    "workspace.encryptionUnavailable" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not set up end-to-end encryption" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Ұштан-ұшқа шифрлауды реттеу мүмкін болмады" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Не удалось настроить сквозное шифрование" } }
-      }
-    },
-    "workspace.encryptionWaiting" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Waiting for the recipient’s protected device" } },
-        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Әңгімелесушінің қорғалған құрылғысы күтілуде" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Ожидаем защищённое устройство собеседника" } }
       }
     },
     "workspace.group" : {
@@ -454,6 +384,13 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Message history" } },
         "kk" : { "stringUnit" : { "state" : "translated", "value" : "Хабарламалар тарихы" } },
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "История сообщений" } }
+      }
+    },
+    "workspace.messagePlaceholder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Write a message" } },
+        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Хабарлама жазыңыз" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Напишите сообщение" } }
       }
     },
     "workspace.messagesLoadError" : {
@@ -568,6 +505,13 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Повторить" } }
       }
     },
+    "workspace.removeAttachment" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove" } },
+        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Жою" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить" } }
+      }
+    },
     "workspace.searchChats" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Search chats" } },
@@ -629,6 +573,13 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign out" } },
         "kk" : { "stringUnit" : { "state" : "translated", "value" : "Шығу" } },
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти" } }
+      }
+    },
+    "workspace.send" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send" } },
+        "kk" : { "stringUnit" : { "state" : "translated", "value" : "Жіберу" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Отправить" } }
       }
     },
     "workspace.welcome" : {

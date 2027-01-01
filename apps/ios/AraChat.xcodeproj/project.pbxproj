@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B10000000000000000000001 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = B20000000000000000000001 /* WebRTC */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AraChatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AraChatApp.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
@@ -19,7 +20,12 @@
 		A10000000000000000000009 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* KeychainStore.swift */; };
 		A1000000000000000000000A /* SessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* SessionManager.swift */; };
 		A1000000000000000000000B /* AuthInfrastructureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* AuthInfrastructureTests.swift */; };
+		A1000000000000000000000D /* ChatAttachmentFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* ChatAttachmentFiles.swift */; };
+		A1000000000000000000000E /* ChatInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* ChatInfoView.swift */; };
+		B10000000000000000000002 /* CallModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002 /* CallModels.swift */; };
+		B10000000000000000000003 /* CallCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000003 /* CallCoordinator.swift */; };
 		C1A0C0010000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		C1A0C0010000000000000002 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C1A0C0030000000000000001 /* Localizable.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,6 +43,9 @@
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = AraChat/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = AraChat/Info.plist; sourceTree = "<group>"; };
 		13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = PrivacyInfo.xcprivacy; path = AraChat/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C1A0C0020000000000000001 /* Localizable.strings (en) */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = "text.plist.strings"; name = Localizable.strings; path = AraChat/en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C1A0C0020000000000000002 /* Localizable.strings (ru) */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = "text.plist.strings"; name = Localizable.strings; path = AraChat/ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C1A0C0020000000000000003 /* Localizable.strings (kk) */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = "text.plist.strings"; name = Localizable.strings; path = AraChat/kk.lproj/Localizable.strings; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AraChatApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AraChatApp.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = AraChat/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		A20000000000000000000001 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
@@ -49,13 +58,31 @@
 		A2000000000000000000000A /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Security/KeychainStore.swift; sourceTree = "<group>"; };
 		A2000000000000000000000B /* SessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session/SessionManager.swift; sourceTree = "<group>"; };
 		A2000000000000000000000C /* AuthInfrastructureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthInfrastructureTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000000D /* ChatAttachmentFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAttachmentFiles.swift; sourceTree = "<group>"; };
+		A2000000000000000000000E /* ChatInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInfoView.swift; sourceTree = "<group>"; };
+		B20000000000000000000002 /* CallModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallModels.swift; sourceTree = "<group>"; };
+		B20000000000000000000003 /* CallCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallCoordinator.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXVariantGroup section */
+		C1A0C0030000000000000001 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C1A0C0020000000000000001 /* Localizable.strings (en) */,
+				C1A0C0020000000000000002 /* Localizable.strings (ru) */,
+				C1A0C0020000000000000003 /* Localizable.strings (kk) */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		13B07F8C1A680F5B00A75B9A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B10000000000000000000001 /* WebRTC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -80,6 +107,7 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				C1A0C0030000000000000001 /* Localizable.strings */,
 			);
 			name = AraChat;
 			sourceTree = "<group>";
@@ -109,6 +137,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000008 /* AuthModels.swift */,
+				B20000000000000000000002 /* CallModels.swift */,
 			);
 			path = AraChat/Models;
 			sourceTree = "<group>";
@@ -125,6 +154,9 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000007 /* FeatureViews.swift */,
+				B20000000000000000000003 /* CallCoordinator.swift */,
+				A2000000000000000000000D /* ChatAttachmentFiles.swift */,
+				A2000000000000000000000E /* ChatInfoView.swift */,
 			);
 			path = AraChat/Features;
 			sourceTree = "<group>";
@@ -168,6 +200,9 @@
 			name = AraChat;
 			productName = AraChat;
 			productReference = 13B07F961A680F5B00A75B9A /* AraChat.app */;
+			packageProductDependencies = (
+				B20000000000000000000001 /* WebRTC */,
+			);
 			productType = "com.apple.product-type.application";
 		};
 		A40000000000000000000001 /* AraChatTests */ = {
@@ -206,16 +241,21 @@
 			};
 			buildConfigurationList = 83CBB9FA1A601CBA00E9B192 /* Build configuration list for PBXProject "AraChat" */;
 			compatibilityVersion = "Xcode 12.0";
-			developmentRegion = en;
+			developmentRegion = ru;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				ru,
+				kk,
 				Base,
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (
+				B30000000000000000000001 /* XCRemoteSwiftPackageReference \"WebRTC\" */,
+			);
 			targets = (
 				13B07F861A680F5B00A75B9A /* AraChat */,
 				A40000000000000000000001 /* AraChatTests */,
@@ -231,6 +271,7 @@
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				C1A0C0010000000000000001 /* PrivacyInfo.xcprivacy in Resources */,
+				C1A0C0010000000000000002 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -245,10 +286,14 @@
 				A10000000000000000000002 /* AppNavigation.swift in Sources */,
 				A10000000000000000000003 /* DesignSystem.swift in Sources */,
 				A10000000000000000000006 /* FeatureViews.swift in Sources */,
+				A1000000000000000000000D /* ChatAttachmentFiles.swift in Sources */,
+				A1000000000000000000000E /* ChatInfoView.swift in Sources */,
 				A10000000000000000000007 /* AuthModels.swift in Sources */,
 				A10000000000000000000008 /* APIClient.swift in Sources */,
 				A10000000000000000000009 /* KeychainStore.swift in Sources */,
 				A1000000000000000000000A /* SessionManager.swift in Sources */,
+				B10000000000000000000002 /* CallModels.swift in Sources */,
+				B10000000000000000000003 /* CallCoordinator.swift in Sources */,
 				761780ED2CA45674006654EE /* AraChatApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -530,6 +575,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B30000000000000000000001 /* XCRemoteSwiftPackageReference \"WebRTC\" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC.git";
+			requirement = {
+				kind = exactVersion;
+				version = 156.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B20000000000000000000001 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B30000000000000000000001 /* XCRemoteSwiftPackageReference \"WebRTC\" */;
+			productName = WebRTC;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 83CBB9F71A601CBA00E9B192 /* Project object */;
 }

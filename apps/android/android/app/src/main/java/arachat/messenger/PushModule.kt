@@ -20,7 +20,7 @@ class PushModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMo
     synchronized(notificationOpenLock) {
       activeModule = WeakReference(this)
     }
-    if (PushProviderSelector.select(reactApplicationContext) != null) {
+    if (pushInitialized()) {
       RuStoreUniversalPushClient.setOnNewTokenListener { provider, token ->
         emitToken(provider, token)
       }
@@ -32,7 +32,7 @@ class PushModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMo
   @ReactMethod
   fun getTokens(promise: Promise) {
     val selectedProvider = PushProviderSelector.select(reactApplicationContext)
-    if (selectedProvider == null) {
+    if (!pushInitialized()) {
       promise.resolve(Arguments.createMap())
       return
     }
@@ -52,7 +52,7 @@ class PushModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMo
 
   @ReactMethod
   fun getNotificationPermissionStatus(promise: Promise) {
-    if (PushProviderSelector.select(reactApplicationContext) == null) {
+    if (!pushInitialized()) {
       promise.resolve(PERMISSION_DENIED)
       return
     }
@@ -61,7 +61,7 @@ class PushModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMo
 
   @ReactMethod
   fun requestNotificationPermission(promise: Promise) {
-    if (PushProviderSelector.select(reactApplicationContext) == null) {
+    if (!pushInitialized()) {
       promise.resolve(PERMISSION_DENIED)
       return
     }
@@ -81,6 +81,8 @@ class PushModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMo
       return
     }
 
+    reactApplicationContext.getSharedPreferences("push_permission", 0)
+      .edit().putBoolean("firebase_restore_prompted", true).apply()
     activity.requestPermissions(
       arrayOf(Manifest.permission.POST_NOTIFICATIONS),
       NOTIFICATION_PERMISSION_REQUEST_CODE,
@@ -100,6 +102,18 @@ class PushModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMo
       },
     )
   }
+
+  @ReactMethod
+  fun shouldRequestRestoredPushPermission(promise: Promise) {
+    val prompted = reactApplicationContext.getSharedPreferences("push_permission", 0)
+      .getBoolean("firebase_restore_prompted", false)
+    promise.resolve(
+      pushInitialized() && PushProviderSelector.select(reactApplicationContext) == AndroidPushProvider.FCM && !prompted,
+    )
+  }
+
+  private fun pushInitialized(): Boolean =
+    (reactApplicationContext.applicationContext as? MainApplication)?.pushInitialized == true
 
   @ReactMethod
   fun getPendingNotificationOpen(promise: Promise) {
@@ -142,7 +156,7 @@ class PushModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMo
   }
 
   private fun emitToken(provider: String, token: String) {
-    if (provider != PushProviderSelector.select(reactApplicationContext)?.sdkKey || token.isBlank()) {
+    if (provider != PushProviderSelector.select(reactApplicationContext).sdkKey || token.isBlank()) {
       return
     }
 

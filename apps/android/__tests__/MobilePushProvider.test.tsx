@@ -8,6 +8,7 @@ const mockPushClientIsAvailable = jest.fn();
 const mockRegisterMobilePushToken = jest.fn();
 const mockRequestNotificationPermission = jest.fn();
 const mockSubscribeToMobilePushToken = jest.fn();
+const mockShouldRequestRestoredPushPermission = jest.fn();
 
 jest.mock('../src/features/auth/session/useSession', () => ({
   useSession: () => ({
@@ -36,6 +37,7 @@ jest.mock('../src/features/notifications/pushClient', () => ({
   getNotificationPermissionStatus: () => mockGetNotificationPermissionStatus(),
   pushClientIsAvailable: () => mockPushClientIsAvailable(),
   requestNotificationPermission: () => mockRequestNotificationPermission(),
+  shouldRequestRestoredPushPermission: () => mockShouldRequestRestoredPushPermission(),
   subscribeToMobilePushToken: (...args: unknown[]) => mockSubscribeToMobilePushToken(...args),
 }));
 
@@ -66,6 +68,7 @@ describe('MobilePushProvider', () => {
     mockPushClientIsAvailable.mockReturnValue(true);
     mockSubscribeToMobilePushToken.mockReturnValue(() => undefined);
     mockConsumeNotificationPermissionRequest.mockResolvedValue(false);
+    mockShouldRequestRestoredPushPermission.mockResolvedValue(false);
   });
 
   it('does not open a system permission dialog for an existing user', async () => {
@@ -85,6 +88,24 @@ describe('MobilePushProvider', () => {
     await act(async () => {
       component?.unmount();
     });
+  });
+
+  it('requests permission for an existing user when Firebase is restored', async () => {
+    mockShouldRequestRestoredPushPermission.mockResolvedValue(true);
+    mockRequestNotificationPermission.mockResolvedValue('granted');
+    mockGetMobilePushTokens.mockResolvedValue([{ provider: 'fcm', token: 'f'.repeat(32) }]);
+    mockRegisterMobilePushToken.mockResolvedValue(undefined);
+
+    let component: ReturnType<typeof create> | undefined;
+    await act(async () => {
+      component = create(<MobilePushProvider><PushStatusProbe /></MobilePushProvider>);
+      await settleAsyncWork();
+    });
+    expect(mockRequestNotificationPermission).toHaveBeenCalledTimes(1);
+    expect(mockRegisterMobilePushToken).toHaveBeenCalledWith('test-device-id', {
+      provider: 'fcm', token: 'f'.repeat(32),
+    });
+    await act(async () => { component?.unmount(); });
   });
 
   it('requests permission once for a newly registered user and keeps it enabled when token synchronization fails', async () => {

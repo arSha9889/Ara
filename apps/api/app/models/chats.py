@@ -63,7 +63,6 @@ class Message(Base):
     media_mime_type: Mapped[str | None] = mapped_column(String(128))
     media_size_bytes: Mapped[int | None] = mapped_column(Integer)
     duration_seconds: Mapped[int | None] = mapped_column(Integer)
-    encryption_state: Mapped[str] = mapped_column(String(32), default='plain_web_core')
     comments_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

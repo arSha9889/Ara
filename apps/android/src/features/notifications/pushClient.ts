@@ -17,11 +17,13 @@ interface NativePushModule {
   getNotificationPermissionStatus?: () => Promise<NotificationPermissionStatus>;
   removeListeners(count: number): void;
   requestNotificationPermission?: () => Promise<NotificationPermissionStatus>;
+  shouldRequestRestoredPushPermission?: () => Promise<boolean>;
   setNotificationOpenListenerActive?: (active: boolean) => void;
 }
 
 const PUSH_PROVIDER_BY_SDK_KEY: Record<string, MobilePushProvider> = {
   rustore: 'rustore',
+  firebase: 'fcm',
 };
 const NOTIFICATION_OPEN_EVENT = 'AraChatNotificationOpen';
 
@@ -55,6 +57,10 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 
   return nativePush.requestNotificationPermission();
+}
+
+export async function shouldRequestRestoredPushPermission(): Promise<boolean> {
+  return nativePush?.shouldRequestRestoredPushPermission?.() ?? false;
 }
 
 export async function getMobilePushTokens(): Promise<MobilePushToken[]> {

@@ -7,26 +7,14 @@ import { GroupChatPanel } from './GroupChatPanel.jsx';
 import {
   deleteMessage,
   editMessage,
-  getChatE2eeKeys,
   getChatMessages,
   markMessagesRead,
   pinMessage,
   reactToMessage,
   sendMessage,
   uploadChatMedia,
-  uploadE2eeAttachment,
 } from '../../features/chats/chatsApi.js';
 import { RECORDING_OPTIONS, useMediaRecorder } from '../../features/chats/useMediaRecorder.js';
-import { saveE2eeWebKey } from '../../features/security/securityApi.js';
-import {
-  decryptE2eeMessage,
-  encryptE2eeAttachment,
-  encryptE2eePayload,
-  encryptE2eeText,
-  isE2eeDesktopSupported,
-  parseE2eeAttachmentDescriptor,
-  registerE2eeDesktopIdentity,
-} from '../../shared/crypto/e2eeDesktop.js';
 import { formatFileSize } from '../../shared/format/fileSize.js';
 import { ACCEPTED_FILE_TYPES, mimeTypeForFile } from '../../shared/media/fileType.js';
 import { MessageContent, displayMessageType } from './MessageContent.jsx';
@@ -74,19 +62,12 @@ function messageRevisionTime(message) {
 
 function mergeMessage(existing, nextMessage) {
   if (!existing) return nextMessage;
-  const preserveDecryptedPayload = existing.encryption_state === 'e2ee_web_v1'
-    && ['verified', 'unverified', 'key_changed'].includes(existing.e2ee_status)
-    && nextMessage.encryption_state === 'e2ee_web_v1'
-    && nextMessage.e2ee_status === 'unavailable';
-  const resolvedNextMessage = preserveDecryptedPayload
-    ? { ...nextMessage, payload: existing.payload, e2ee_status: existing.e2ee_status, reply_to: existing.reply_to }
-    : nextMessage;
   const existingPriority = DELIVERY_STATUS_PRIORITY[existing.delivery_status] ?? 0;
-  const nextPriority = DELIVERY_STATUS_PRIORITY[resolvedNextMessage.delivery_status] ?? 0;
-  const newestMessage = messageRevisionTime(resolvedNextMessage) >= messageRevisionTime(existing) ? resolvedNextMessage : existing;
+  const nextPriority = DELIVERY_STATUS_PRIORITY[nextMessage.delivery_status] ?? 0;
+  const newestMessage = messageRevisionTime(nextMessage) >= messageRevisionTime(existing) ? nextMessage : existing;
   return {
     ...newestMessage,
-    delivery_status: nextPriority >= existingPriority ? resolvedNextMessage.delivery_status : existing.delivery_status,
+    delivery_status: nextPriority >= existingPriority ? nextMessage.delivery_status : existing.delivery_status,
   };
 }
 
@@ -138,55 +119,7 @@ function messageTypeLabel(message, t) {
 
 function replyPreview(message, t) {
   if (!message || message.deleted_at) return t('workspace.chatPanel.deletedMessage');
-  if (message.encryption_state === 'e2ee_web_v1' && !['verified', 'unverified', 'key_changed'].includes(message.e2ee_status)) {
-    return t('workspace.chatPanel.encryptedMessage');
-  }
   return message.type === 'text' ? message.payload : message.media_name || messageTypeLabel(message, t);
-}
-
-function encryptedMessageStatus(message, t) {
-  if (message.encryption_state !== 'e2ee_web_v1') return null;
-  if (message.e2ee_status === 'verified') return { icon: 'lock', label: t('workspace.chatPanel.encryptionTextReady'), tone: 'verified', visuallyHiddenLabel: true };
-  if (message.e2ee_status === 'unverified') return { icon: 'shield', label: t('workspace.chatPanel.encryptionUnverified'), tone: 'unverified' };
-  if (message.e2ee_status === 'key_changed') return { icon: 'shield', label: t('workspace.chatPanel.encryptionKeyChanged'), tone: 'key-changed' };
-  return { icon: 'shield', label: t('workspace.chatPanel.encryptionUnavailable'), tone: 'unavailable' };
-}
-
-function directChatEncryptionLabel(status, t) {
-  if (status === 'ready') return { label: t('workspace.chatPanel.encryptionTextReady'), tone: 'ready' };
-  if (status === 'checking') return { label: t('workspace.chatPanel.encryptionChecking'), tone: 'checking' };
-  if (status === 'unsupported') return { label: t('workspace.chatPanel.encryptionUnsupported'), tone: 'unavailable' };
-  if (status === 'unavailable') return { label: t('workspace.chatPanel.encryptionUnavailable'), tone: 'unavailable' };
-  return { label: t('workspace.chatPanel.encryptionNotReady'), tone: 'unavailable' };
-}
-
-async function decryptChatMessage(message, { chatId, currentUserId, identity, chatKeys }) {
-  async function decryptOne(item) {
-    if (item.encryption_state !== 'e2ee_web_v1') return { ...item, e2ee_status: 'plain' };
-    if (!identity || !currentUserId) return { ...item, payload: '', e2ee_status: 'unavailable' };
-    const decrypted = await decryptE2eeMessage({
-      message: item,
-      chatId,
-      currentUserId: String(currentUserId),
-      identity,
-      chatKeys,
-    });
-    if (!['file', 'voice', 'video_note'].includes(decrypted.type) || !['verified', 'unverified', 'key_changed'].includes(decrypted.e2ee_status)) {
-      return decrypted;
-    }
-    const attachment = parseE2eeAttachmentDescriptor(decrypted.payload);
-    const messageTypeMatchesAttachment = (
-      (decrypted.type === 'file' && attachment && !attachment.media_kind)
-      || (['voice', 'video_note'].includes(decrypted.type) && attachment?.media_kind === decrypted.type)
-    );
-    return messageTypeMatchesAttachment
-      ? { ...decrypted, payload: attachment.caption, e2ee_attachment: attachment }
-      : { ...decrypted, payload: '', e2ee_status: 'unavailable' };
-  }
-
-  const decrypted = await decryptOne(message);
-  if (!message.reply_to) return decrypted;
-  return { ...decrypted, reply_to: await decryptOne(message.reply_to) };
 }
 
 function realtimeNotice(status, t) {
@@ -238,13 +171,11 @@ function DirectChatPanel({
   const [isSending, setIsSending] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [composerError, setComposerError] = useState('');
-  const [e2eeStatus, setE2eeStatus] = useState(chat.type === 'direct' ? 'checking' : 'inactive');
   const [readRetryVersion, setReadRetryVersion] = useState(0);
   const fileInputRef = useRef(null);
   const historyRef = useRef(null);
   const isCurrentRef = useRef(true);
   const messagesRef = useRef([]);
-  const e2eeCryptoRef = useRef({ identity: null, keys: [] });
   const messageElementRefs = useRef(new Map());
   const processedRealtimeEventIdRef = useRef(0);
   const readMessageIdsRef = useRef(new Set());
@@ -266,10 +197,7 @@ function DirectChatPanel({
   const peer = chatState.peer;
   const peerName = peer?.display_name || peer?.username || t('workspace.unknownUser');
   const peerUsername = peer?.username || '';
-  const isDirectChat = chat.type === 'direct';
-  const isE2eeReady = isDirectChat && e2eeStatus === 'ready';
   const isRecording = recording.status !== 'idle';
-  const participantIdsKey = (chat.participant_ids || []).map(String).sort().join(':');
 
   messagesRef.current = messages;
 
@@ -292,92 +220,18 @@ function DirectChatPanel({
     };
   }, [isMediaMenuOpen]);
 
-  const prepareDirectChatEncryption = useCallback(async () => {
-    if (!isDirectChat) {
-      e2eeCryptoRef.current = { identity: null, keys: [] };
-      if (isCurrentRef.current) {
-        setE2eeStatus('inactive');
-      }
-      return { identity: null, keys: [] };
-    }
-    if (!isE2eeDesktopSupported()) {
-      e2eeCryptoRef.current = { identity: null, keys: [] };
-      if (isCurrentRef.current) {
-        setE2eeStatus('unsupported');
-      }
-      return { identity: null, keys: [] };
-    }
-
-    if (isCurrentRef.current) setE2eeStatus('checking');
-    try {
-      const identity = await registerE2eeDesktopIdentity(
-        String(currentUserId),
-        (payload) => saveE2eeWebKey(accessToken, payload),
-      );
-      const keys = await getChatE2eeKeys(accessToken, chat.id);
-      const participantIds = new Set((chat.participant_ids || []).map(String));
-      const keyParticipantIds = new Set(keys.map((key) => String(key.user_id)));
-      const hasCurrentDeviceKey = keys.some((key) => (
-        String(key.user_id) === String(currentUserId)
-        && key.encryption_public_key === identity.encryptionPublicKey
-        && key.signing_public_key === identity.signingPublicKey
-      ));
-      const status = participantIds.size === 2
-        && participantIds.size === keyParticipantIds.size
-        && [...participantIds].every((userId) => keyParticipantIds.has(userId))
-        && hasCurrentDeviceKey
-        ? 'ready'
-        : 'waiting';
-
-      e2eeCryptoRef.current = { identity, keys };
-      if (isCurrentRef.current) {
-        setE2eeStatus(status);
-      }
-      return { identity, keys, status };
-    } catch {
-      e2eeCryptoRef.current = { identity: null, keys: [] };
-      if (isCurrentRef.current) {
-        setE2eeStatus('unavailable');
-      }
-      return { identity: null, keys: [], status: 'unavailable' };
-    }
-  }, [accessToken, chat.id, currentUserId, isDirectChat, participantIdsKey]);
-
-  const refreshEncryptionForSend = useCallback(async () => {
-    const cryptoContext = await prepareDirectChatEncryption();
-    if (!cryptoContext.identity || cryptoContext.status !== 'ready') {
-      throw new Error(t('workspace.chatPanel.encryptionNotReady'));
-    }
-    return cryptoContext;
-  }, [prepareDirectChatEncryption, t]);
-
-  const decryptWithCurrentCrypto = useCallback(async (message) => {
-    return decryptChatMessage(message, {
-      chatId: chat.id,
-      currentUserId,
-      identity: e2eeCryptoRef.current.identity,
-      chatKeys: e2eeCryptoRef.current.keys,
-    });
-  }, [chat.id, currentUserId]);
-
   const loadMessages = useCallback(async ({ showLoading = true } = {}) => {
     if (showLoading) {
       setIsLoadingMessages(true);
       setHistoryError('');
     }
     try {
-      const cryptoContext = await prepareDirectChatEncryption();
       const history = await getChatMessages(accessToken, chat.id);
-      const decryptedHistory = await Promise.all((Array.isArray(history) ? history : []).map((message) => decryptChatMessage(message, {
-        chatId: chat.id,
-        currentUserId,
-        identity: cryptoContext.identity,
-        chatKeys: cryptoContext.keys,
-      })));
+      const historyMessages = Array.isArray(history) ? history : [];
       if (isCurrentRef.current) {
-        const pinnedMessage = decryptedHistory.find((message) => message.id === chat.pinned_message_id) || chat.pinned_message;
+        const pinnedMessage = historyMessages.find((message) => message.id === chat.pinned_message_id) || chat.pinned_message;
         setChatState((current) => ({ ...current, pinned_message: pinnedMessage }));
-        setMessages((current) => mergeMessages(decryptedHistory, current));
+        setMessages((current) => mergeMessages(historyMessages, current));
         setHistoryError('');
       }
     } catch (requestError) {
@@ -385,7 +239,7 @@ function DirectChatPanel({
     } finally {
       if (isCurrentRef.current && showLoading) setIsLoadingMessages(false);
     }
-  }, [accessToken, chat.id, currentUserId, prepareDirectChatEncryption]);
+  }, [accessToken, chat.id]);
 
   useEffect(() => {
     setChatState((current) => {
@@ -429,22 +283,13 @@ function DirectChatPanel({
     if (!focusMessage || !focusMessageId || !focusRequestId) return undefined;
     let isCancelled = false;
 
-    void (async () => {
-      const cryptoContext = await prepareDirectChatEncryption();
-      const decryptedMessage = await decryptChatMessage(focusMessage, {
-        chatId: chat.id,
-        currentUserId,
-        identity: cryptoContext.identity,
-        chatKeys: cryptoContext.keys,
-      });
-      if (!isCurrentRef.current || isCancelled) return;
-      setMessages((current) => upsertMessage(current, decryptedMessage));
-    })();
+    if (!isCurrentRef.current || isCancelled) return undefined;
+    setMessages((current) => upsertMessage(current, focusMessage));
 
     return () => {
       isCancelled = true;
     };
-  }, [chat.id, currentUserId, focusMessage, focusMessageId, focusRequestId, prepareDirectChatEncryption]);
+  }, [focusMessage, focusMessageId, focusRequestId]);
 
   useEffect(() => {
     if (isLoadingMessages || !messages.length) return undefined;
@@ -503,10 +348,9 @@ function DirectChatPanel({
         if (payload.chat_id !== chat.id) return;
 
         if (['message.created', 'message.updated', 'message.deleted', 'message.reactions_updated'].includes(payload.event) && payload.message) {
-          const message = await decryptWithCurrentCrypto(payload.message);
           if (!isCurrentRef.current) return;
-          setMessages((current) => upsertMessage(current, message));
-          if (String(message.sender_id) !== String(currentUserId)) setActivity('');
+          setMessages((current) => upsertMessage(current, payload.message));
+          if (String(payload.message.sender_id) !== String(currentUserId)) setActivity('');
           return;
         }
 
@@ -520,12 +364,11 @@ function DirectChatPanel({
         }
 
         if (payload.event === 'message.read' && payload.message) {
-          const message = await decryptWithCurrentCrypto(payload.message);
           if (!isCurrentRef.current) return;
           setMessages((current) => current.map((currentMessage) => {
-            if (currentMessage.id !== message.id) return currentMessage;
+            if (currentMessage.id !== payload.message.id) return currentMessage;
             if (String(currentMessage.sender_id) === String(currentUserId) && String(payload.reader_id) !== String(currentUserId)) return { ...currentMessage, delivery_status: 'read' };
-            return mergeMessage(currentMessage, message);
+            return mergeMessage(currentMessage, payload.message);
           }));
           return;
         }
@@ -547,7 +390,7 @@ function DirectChatPanel({
         }
       })();
     });
-  }, [chat.id, currentUserId, decryptWithCurrentCrypto, onChatChanged, peer?.id, realtimeEvents, t]);
+  }, [chat.id, currentUserId, onChatChanged, peer?.id, realtimeEvents, t]);
 
   useEffect(() => {
     if (handledResyncVersionRef.current === realtimeResyncVersion) return;
@@ -619,41 +462,6 @@ function DirectChatPanel({
       chat_id: chat.id,
       ...(activityType === 'voice' ? {} : { media_type: activityType }),
     });
-    if (isE2eeReady) {
-      const cryptoContext = await refreshEncryptionForSend();
-      const attachment = await encryptE2eeAttachment({
-        file,
-        chatId: chat.id,
-        senderId: String(currentUserId),
-        caption: draft,
-        mediaKind: kind,
-        durationSeconds,
-      });
-      const encryptedPayload = await encryptE2eePayload({
-        payload: JSON.stringify(attachment.descriptor),
-        chatId: chat.id,
-        senderId: String(currentUserId),
-        recipientKeys: cryptoContext.keys,
-        identity: cryptoContext.identity,
-      });
-      const uploadedMedia = await uploadE2eeAttachment(accessToken, attachment.encryptedFile);
-      const message = await sendMessage(accessToken, chat.id, {
-        type: kind || 'file',
-        text: encryptedPayload,
-        reply_to_message_id: replyingTo?.id ?? null,
-        media_url: uploadedMedia.media_url,
-        encryption_state: 'e2ee_web_v1',
-      });
-      const decryptedMessage = await decryptWithCurrentCrypto(message);
-      setMessages((current) => upsertMessage(current, decryptedMessage));
-      setDraft('');
-      setSelectedFile(null);
-      setRecordedMedia(null);
-      setReplyingTo(null);
-      stopTyping();
-      void onMessageSent?.();
-      return;
-    }
     const uploadedMedia = await uploadChatMedia(accessToken, file);
     const messageType = kind || messageTypeForUpload(uploadedMedia);
     const message = await sendMessage(accessToken, chat.id, {
@@ -716,26 +524,10 @@ function DirectChatPanel({
       } else if (selectedFile || recordedMedia) {
         await sendMediaMessage();
       } else {
-        const cryptoContext = isE2eeReady ? await refreshEncryptionForSend() : null;
-        const encryptedPayload = cryptoContext ? await encryptE2eeText({
-          text,
-          chatId: chat.id,
-          senderId: String(currentUserId),
-          recipientKeys: cryptoContext.keys,
-          identity: cryptoContext.identity,
-        }) : null;
-        const message = await sendMessage(accessToken, chat.id, encryptedPayload
-          ? {
-            type: 'text',
-            text: encryptedPayload,
-            reply_to_message_id: replyingTo?.id ?? null,
-            encryption_state: 'e2ee_web_v1',
-          }
-          : {
-            type: 'text', text, reply_to_message_id: replyingTo?.id ?? null,
-          });
-        const decryptedMessage = await decryptWithCurrentCrypto(message);
-        setMessages((current) => upsertMessage(current, decryptedMessage));
+        const message = await sendMessage(accessToken, chat.id, {
+          type: 'text', text, reply_to_message_id: replyingTo?.id ?? null,
+        });
+        setMessages((current) => upsertMessage(current, message));
         setDraft('');
         setReplyingTo(null);
         stopTyping();
@@ -814,7 +606,6 @@ function DirectChatPanel({
   }
 
   function startEditing(message) {
-    if (message.encryption_state === 'e2ee_web_v1') return;
     setEditingMessage(message);
     setEditText(message.payload || '');
     setSelectedFile(null);
@@ -827,7 +618,7 @@ function DirectChatPanel({
     event.preventDefault();
     setMessageActionMenu({
       ...messageMenuPositionFromEvent(event),
-      canEdit: isMine && message.type === 'text' && message.encryption_state !== 'e2ee_web_v1',
+      canEdit: isMine && message.type === 'text',
       isMine,
       message,
       trigger: event.currentTarget,
@@ -848,7 +639,6 @@ function DirectChatPanel({
 
   const composerValue = editingMessage ? editText : draft;
   const composerPlaceholder = editingMessage ? t('workspace.chatPanel.editPlaceholder') : t('workspace.chatPanel.composerPlaceholder');
-  const directChatEncryption = directChatEncryptionLabel(isDirectChat ? e2eeStatus : 'inactive', t);
   const canRecordMedia = !isLoadingMessages && !isSending && !editingMessage && !selectedFile && !recordedMedia && !isRecording && callState === 'idle';
   const shouldShowSendAction = Boolean(composerValue.trim() || selectedFile || recordedMedia || editingMessage);
 
@@ -858,7 +648,7 @@ function DirectChatPanel({
         <AraButton className="chat-back-button" type="button" onClick={onBack} size="compact" variant="ghost"><Icon name="arrow-left" size={18} />{t('workspace.chatPanel.back')}</AraButton>
         <div className="chat-contact-heading">
           <span className={`workspace-avatar is-${avatarTone(peer?.id || chat.id)}`} aria-hidden="true">{initials(peerName, peerUsername)}</span>
-          <div><h1 id="chat-title">{peerName}</h1><span>{`${peerUsername ? `@${peerUsername} · ` : ''}${peerPresence(peer, t)}`}</span>{isDirectChat ? <span className={`chat-e2ee-chat-status is-${directChatEncryption.tone}`} title={directChatEncryption.label}><Icon name="shield" size={12} />{directChatEncryption.label}</span> : null}</div>
+          <div><h1 id="chat-title">{peerName}</h1><span>{`${peerUsername ? `@${peerUsername} · ` : ''}${peerPresence(peer, t)}`}</span></div>
         </div>
         <div className="chat-header-actions" aria-label={t('workspace.chatPanel.actionsLabel')}>
           <AraButton type="button" title={canStartCall && !isRecording ? t('workspace.chatPanel.startAudio') : t('workspace.chatPanel.callUnavailable')} aria-label={t('workspace.chatPanel.startAudio')} onClick={() => void onStartCall?.(chat, 'audio')} disabled={!canStartCall || isRecording} size="icon" variant="ghost"><Icon name="calls" size={18} /></AraButton>
@@ -874,7 +664,6 @@ function DirectChatPanel({
             const isMine = String(message.sender_id) === String(currentUserId);
             const deliveryIndicator = isMine ? messageDeliveryIndicator(message.delivery_status) : null;
             const deliveryStatus = deliveryIndicator ? deliveryStatusLabel(deliveryIndicator.tone, t) : '';
-            const e2eeMessageStatus = encryptedMessageStatus(message, t);
             return <article aria-expanded={messageActionMenu?.message.id === message.id} aria-haspopup={message.deleted_at ? undefined : 'menu'} aria-label={message.deleted_at ? undefined : t('workspace.chatPanel.messageActions')} className={`chat-message ${isMine ? 'is-mine' : ''} ${message.type === 'sticker' ? 'is-sticker' : ''} ${message.is_pinned ? 'is-pinned' : ''} ${highlightedMessageId === message.id ? 'is-notification-target' : ''}`} key={message.id} onContextMenu={message.deleted_at ? undefined : (event) => openMessageActionMenu(event, message, isMine)} onKeyDown={message.deleted_at ? undefined : (event) => handleMessageActionMenuKeyDown(event, message, isMine)} ref={(element) => {
               const messageId = String(message.id);
               if (element) messageElementRefs.current.set(messageId, element);
@@ -882,11 +671,11 @@ function DirectChatPanel({
             }} tabIndex={message.deleted_at ? undefined : 0}>
             <div className="chat-message-bubble">
               {message.reply_to ? <div className="chat-reply-preview"><span>{message.reply_to.sender_id === currentUserId ? t('workspace.chatPanel.you') : peerName}</span><small>{replyPreview(message.reply_to, t)}</small></div> : null}
-              <MessageContent accessToken={accessToken} chatId={chat.id} message={message} t={t} />
+              <MessageContent accessToken={accessToken} message={message} t={t} />
               {!message.deleted_at && message.reactions?.length ? <div className="chat-reactions">{message.reactions.map((reaction) => <AraButton type="button" key={reaction.emoji} aria-pressed={reaction.reacted_by_me} onClick={() => handleReaction(message, reaction.emoji)} size="compact" variant={reaction.reacted_by_me ? 'selected' : 'surface'}>{reaction.emoji}<span>{reaction.count}</span></AraButton>)}</div> : null}
               {!message.deleted_at && deliveryIndicator ? <span className={`chat-delivery-status is-${deliveryIndicator.tone}`} title={deliveryStatus}><Icon name={deliveryIndicator.icon} size={14} /><span className="sr-only">{deliveryStatus}</span></span> : null}
             </div>
-            <footer><time dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>{message.edited_at && !message.deleted_at ? <span>{t('workspace.chatPanel.edited')}</span> : null}{message.is_pinned ? <span>{t('workspace.chatPanel.pinned')}</span> : null}{e2eeMessageStatus ? <span className={`chat-message-e2ee-status is-${e2eeMessageStatus.tone}`} title={e2eeMessageStatus.label}><Icon name={e2eeMessageStatus.icon} size={12} />{e2eeMessageStatus.visuallyHiddenLabel ? <span className="sr-only">{e2eeMessageStatus.label}</span> : e2eeMessageStatus.label}</span> : null}</footer>
+            <footer><time dateTime={message.created_at}>{formatMessageTime(message.created_at)}</time>{message.edited_at && !message.deleted_at ? <span>{t('workspace.chatPanel.edited')}</span> : null}{message.is_pinned ? <span>{t('workspace.chatPanel.pinned')}</span> : null}</footer>
           </article>;
         }) : <div className="chat-empty-history"><span className={`workspace-avatar workspace-avatar-large is-${avatarTone(peer?.id || chat.id)}`} aria-hidden="true">{initials(peerName, peerUsername)}</span><strong>{t('workspace.chatPanel.noMessagesTitle')}</strong><p>{t('workspace.chatPanel.noMessagesText')}</p></div>}
       </div>
@@ -913,7 +702,7 @@ function DirectChatPanel({
           <label className="sr-only" htmlFor="chat-message-input">{t('workspace.chatPanel.composerLabel')}</label>
           <textarea id="chat-message-input" value={composerValue} onChange={(event) => editingMessage ? setEditText(event.target.value) : updateDraft(event.target.value)} onKeyDown={submitOnEnter} rows="1" maxLength="4000" placeholder={composerPlaceholder} aria-invalid={Boolean(composerError)} aria-describedby={composerError ? 'chat-message-error' : undefined} disabled={isLoadingMessages || isSending || isRecording} />
           <div className="chat-composer-actions" ref={mediaMenuRef}>
-            {shouldShowSendAction ? <AraButton className="chat-send-button" type="submit" disabled={(!composerValue.trim() && !selectedFile && !recordedMedia) || isLoadingMessages || isSending || isRecording || (isDirectChat && e2eeStatus === 'checking')} aria-label={isSending ? t('workspace.chatPanel.sending') : editingMessage ? t('workspace.chatPanel.saveEdit') : t('workspace.chatPanel.send')} size="icon" variant="primary"><Icon name={editingMessage ? 'save' : 'send'} size={18} /></AraButton> : <>
+            {shouldShowSendAction ? <AraButton className="chat-send-button" type="submit" disabled={(!composerValue.trim() && !selectedFile && !recordedMedia) || isLoadingMessages || isSending || isRecording} aria-label={isSending ? t('workspace.chatPanel.sending') : editingMessage ? t('workspace.chatPanel.saveEdit') : t('workspace.chatPanel.send')} size="icon" variant="primary"><Icon name={editingMessage ? 'save' : 'send'} size={18} /></AraButton> : <>
               <AraButton aria-controls="chat-recording-actions" aria-expanded={isMediaMenuOpen} className={`chat-media-action ${isMediaMenuOpen ? 'is-open' : ''}`} type="button" aria-label={t('workspace.chatPanel.recordMedia')} title={t('workspace.chatPanel.recordMedia')} onClick={() => setIsMediaMenuOpen((current) => !current)} disabled={!canRecordMedia} size="icon" variant="ghost"><Icon name="mic" size={18} /></AraButton>
               {isMediaMenuOpen ? <div className="chat-recording-menu" id="chat-recording-actions" role="group" aria-label={t('workspace.chatPanel.recordingActions')}>
                 <AraButton type="button" onClick={() => startMediaRecording('voice')} size="compact" variant="ghost"><Icon name="mic" size={16} /><span>{t('workspace.chatPanel.recordVoice')}</span></AraButton>
@@ -922,7 +711,7 @@ function DirectChatPanel({
             </>}
           </div>
         </form>
-        <p className="chat-composer-hint">{editingMessage ? t('workspace.chatPanel.editHint') : t('workspace.chatPanel.composerHint')}<br />{isE2eeReady ? t('workspace.chatPanel.encryptedAttachmentsHint') : t('workspace.chatPanel.attachmentsHint')}</p>
+        <p className="chat-composer-hint">{editingMessage ? t('workspace.chatPanel.editHint') : t('workspace.chatPanel.composerHint')}<br />{t('workspace.chatPanel.attachmentsHint')}</p>
       </div>
     </section>
   );

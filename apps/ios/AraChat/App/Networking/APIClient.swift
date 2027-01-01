@@ -2,9 +2,16 @@ import Foundation
 
 protocol HTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, URLResponse)
+    func upload(for request: URLRequest, fromFile url: URL) async throws -> (Data, URLResponse)
 }
 
 extension URLSession: HTTPTransport {}
+
+extension HTTPTransport {
+    func upload(for request: URLRequest, fromFile url: URL) async throws -> (Data, URLResponse) {
+        try await URLSession.shared.upload(for: request, fromFile: url)
+    }
+}
 
 enum AppAPIConfiguration {
     static var baseURL: URL {
@@ -41,6 +48,82 @@ struct RemoteChatPeer: Decodable, Equatable {
         case activePlatforms = "active_platforms"
         case isOfficial = "is_official"
     }
+
+    func replacingPresence(isOnline: Bool, lastSeenAt: String?, activePlatforms: [String]) -> RemoteChatPeer {
+        RemoteChatPeer(
+            id: id,
+            displayName: displayName,
+            username: username,
+            avatarType: avatarType,
+            avatarReference: avatarReference,
+            isOnline: isOnline,
+            lastSeenAt: lastSeenAt,
+            activePlatforms: activePlatforms,
+            isOfficial: isOfficial
+        )
+    }
+
+    func presenceLabel(language: AppLanguage, now: Date = Date()) -> String {
+        guard !isOnline else {
+            return AppLocalization.string("Online", language: language)
+        }
+        guard let lastSeenAt, let date = Self.decodeDate(lastSeenAt) else {
+            return AppLocalization.string("Offline", language: language)
+        }
+
+        if now.timeIntervalSince(date) < 24 * 60 * 60 {
+            let formatter = DateFormatter()
+            formatter.locale = language.locale
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            return AppLocalization.formatted(
+                "Was recently at %@",
+                language: language,
+                formatter.string(from: date)
+            )
+        }
+
+        let formatter = DateFormatter()
+        formatter.locale = language.locale
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
+    private static func decodeDate(_ value: String) -> Date? {
+        let fractionalFormatter = ISO8601DateFormatter()
+        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractionalFormatter.date(from: value) { return date }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
+    }
+}
+
+struct RemoteChatMember: Decodable, Equatable, Identifiable {
+    let userID: UUID
+    let displayName: String
+    let username: String
+    let avatarType: String
+    let avatarReference: String
+    let role: String
+    let joinedAt: String
+
+    var id: UUID { userID }
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case displayName = "display_name"
+        case username
+        case avatarType = "avatar_type"
+        case avatarReference = "avatar_ref"
+        case role
+        case joinedAt = "joined_at"
+    }
+}
+
+private struct BranchNotificationsUpdateRequest: Encodable {
+    let enabled: Bool
 }
 
 struct RemoteChatPreviewMessage: Decodable, Equatable {
@@ -49,7 +132,6 @@ struct RemoteChatPreviewMessage: Decodable, Equatable {
     let type: String
     let payload: String
     let mediaName: String?
-    let encryptionState: String
     let createdAt: String
 
     enum CodingKeys: String, CodingKey {
@@ -58,7 +140,6 @@ struct RemoteChatPreviewMessage: Decodable, Equatable {
         case type
         case payload
         case mediaName = "media_name"
-        case encryptionState = "encryption_state"
         case createdAt = "created_at"
     }
 }
@@ -116,7 +197,7 @@ struct RemoteChat: Decodable, Equatable, Identifiable {
 
     var isMainListSupported: Bool {
         switch type {
-        case "direct", "saved", "group":
+        case "direct", "saved", "group", "branch":
             return true
         default:
             return false
@@ -149,6 +230,40 @@ struct RemoteChat: Decodable, Equatable, Identifiable {
         type == "direct" && (peer?.isOnline ?? false)
     }
 
+    func replacingPeerPresence(
+        userID: String,
+        isOnline: Bool,
+        lastSeenAt: String?,
+        activePlatforms: [String]
+    ) -> RemoteChat {
+        guard let peer, peer.id == userID else { return self }
+        return RemoteChat(
+            id: id,
+            type: type,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            lastMessageID: lastMessageID,
+            pinnedMessageID: pinnedMessageID,
+            participantIDs: participantIDs,
+            peer: peer.replacingPresence(isOnline: isOnline, lastSeenAt: lastSeenAt, activePlatforms: activePlatforms),
+            lastMessage: lastMessage,
+            pinnedMessage: pinnedMessage,
+            unreadCount: unreadCount,
+            title: title,
+            slug: slug,
+            description: description,
+            avatarReference: avatarReference,
+            isOfficial: isOfficial,
+            isPrivate: isPrivate,
+            isSubscribed: isSubscribed,
+            subscriberCount: subscriberCount,
+            canPost: canPost,
+            currentRole: currentRole,
+            notificationsEnabled: notificationsEnabled,
+            wallpaperID: wallpaperID
+        )
+    }
+
     var isOfficialAccount: Bool {
         isOfficial || (peer?.isOfficial ?? false)
     }
@@ -159,31 +274,27 @@ struct RemoteChat: Decodable, Equatable, Identifiable {
         }
 
         let content: String
-        if lastMessage.encryptionState == "e2ee_web_v1" {
-            content = "Зашифрованное сообщение"
-        } else {
-            switch lastMessage.type {
-            case "text", "emoji":
-                content = lastMessage.payload.trimmedNonEmpty ?? "Сообщение"
-            case "photo":
-                content = "Фото"
-            case "video":
-                content = "Видео"
-            case "video_note":
-                content = "Видеосообщение"
-            case "voice":
-                content = "Голосовое сообщение"
-            case "sticker":
-                content = "Стикер"
-            case "file":
-                content = lastMessage.mediaName?.trimmedNonEmpty ?? "Файл"
-            case "call":
-                content = "Звонок"
-            case "system":
-                content = lastMessage.payload.trimmedNonEmpty ?? "Системное сообщение"
-            default:
-                content = lastMessage.payload.trimmedNonEmpty ?? "Сообщение"
-            }
+        switch lastMessage.type {
+        case "text", "emoji":
+            content = lastMessage.payload.trimmedNonEmpty ?? "Сообщение"
+        case "photo":
+            content = "Фото"
+        case "video":
+            content = "Видео"
+        case "video_note":
+            content = "Видеосообщение"
+        case "voice":
+            content = "Голосовое сообщение"
+        case "sticker":
+            content = "Стикер"
+        case "file":
+            content = lastMessage.mediaName?.trimmedNonEmpty ?? "Файл"
+        case "call":
+            content = "Звонок"
+        case "system":
+            content = lastMessage.payload.trimmedNonEmpty ?? "Системное сообщение"
+        default:
+            content = lastMessage.payload.trimmedNonEmpty ?? "Сообщение"
         }
 
         return lastMessage.senderID == currentUserID ? "Вы: \(content)" : content
@@ -219,6 +330,34 @@ struct RemoteChat: Decodable, Equatable, Identifiable {
             participantIDs: participantIDs,
             peer: peer,
             lastMessage: message.preview,
+            pinnedMessage: pinnedMessage,
+            unreadCount: unreadCount,
+            title: title,
+            slug: slug,
+            description: description,
+            avatarReference: avatarReference,
+            isOfficial: isOfficial,
+            isPrivate: isPrivate,
+            isSubscribed: isSubscribed,
+            subscriberCount: subscriberCount,
+            canPost: canPost,
+            currentRole: currentRole,
+            notificationsEnabled: notificationsEnabled,
+            wallpaperID: wallpaperID
+        )
+    }
+
+    func replacingUnreadCount(with unreadCount: Int) -> RemoteChat {
+        RemoteChat(
+            id: id,
+            type: type,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            lastMessageID: lastMessageID,
+            pinnedMessageID: pinnedMessageID,
+            participantIDs: participantIDs,
+            peer: peer,
+            lastMessage: lastMessage,
             pinnedMessage: pinnedMessage,
             unreadCount: unreadCount,
             title: title,
@@ -273,7 +412,6 @@ struct RemoteChatMessageReply: Decodable, Equatable {
     let type: String
     let payload: String
     let mediaName: String?
-    let encryptionState: String
     let deletedAt: String?
 
     enum CodingKeys: String, CodingKey {
@@ -282,16 +420,12 @@ struct RemoteChatMessageReply: Decodable, Equatable {
         case type
         case payload
         case mediaName = "media_name"
-        case encryptionState = "encryption_state"
         case deletedAt = "deleted_at"
     }
 
     var displayText: String {
         if deletedAt != nil {
             return "Сообщение удалено"
-        }
-        if encryptionState == "e2ee_web_v1" {
-            return "Зашифрованное сообщение"
         }
         if type == "text" || type == "emoji" {
             return payload.trimmedNonEmpty ?? "Сообщение"
@@ -324,7 +458,6 @@ struct RemoteChatMessage: Decodable, Equatable, Identifiable {
     let mediaMimeType: String?
     let mediaSizeBytes: Int?
     let durationSeconds: Double?
-    let encryptionState: String
     let deliveryStatus: String
     let replyTo: RemoteChatMessageReply?
     let reactions: [RemoteMessageReaction]
@@ -333,7 +466,7 @@ struct RemoteChatMessage: Decodable, Equatable, Identifiable {
     let createdAt: String
     let editedAt: String?
     let deletedAt: String?
-    let isPinned: Bool
+    var isPinned: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -347,7 +480,6 @@ struct RemoteChatMessage: Decodable, Equatable, Identifiable {
         case mediaMimeType = "media_mime_type"
         case mediaSizeBytes = "media_size_bytes"
         case durationSeconds = "duration_seconds"
-        case encryptionState = "encryption_state"
         case deliveryStatus = "delivery_status"
         case replyTo = "reply_to"
         case reactions
@@ -362,9 +494,6 @@ struct RemoteChatMessage: Decodable, Equatable, Identifiable {
     var displayText: String {
         if deletedAt != nil {
             return "Сообщение удалено"
-        }
-        if encryptionState == "e2ee_web_v1" {
-            return "Зашифрованное сообщение"
         }
         if type == "text" || type == "emoji" {
             return payload.trimmedNonEmpty ?? "Сообщение"
@@ -384,7 +513,6 @@ struct RemoteChatMessage: Decodable, Equatable, Identifiable {
             type: type,
             payload: payload,
             mediaName: mediaName,
-            encryptionState: encryptionState,
             createdAt: createdAt
         )
     }
@@ -509,12 +637,19 @@ struct APIError: Error, LocalizedError, Equatable {
 private struct SendPlainTextMessageRequest: Encodable {
     let text: String
     let type = "text"
-    let encryptionState = "plain_web_core"
+    let replyToMessageID: String?
 
     enum CodingKeys: String, CodingKey {
         case text
         case type
-        case encryptionState = "encryption_state"
+        case replyToMessageID = "reply_to_message_id"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text, forKey: .text)
+        try container.encode(type, forKey: .type)
+        try container.encodeIfPresent(replyToMessageID, forKey: .replyToMessageID)
     }
 }
 
@@ -523,6 +658,58 @@ private struct ReadMessagesRequest: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case messageIDs = "message_ids"
+    }
+}
+
+private struct UpdateMessageRequest: Encodable {
+    let text: String
+}
+
+private struct MessageReactionRequest: Encodable {
+    let emoji: String
+}
+
+struct RealtimeMessageEvent: Decodable {
+    let event: String
+    let chatID: String?
+    let userID: String?
+    let isOnline: Bool?
+    let lastSeenAt: String?
+    let activePlatforms: [String]?
+    let mediaType: String?
+    let message: RemoteChatMessage?
+    let chat: RemoteChat?
+
+    enum CodingKeys: String, CodingKey {
+        case event
+        case chatID = "chat_id"
+        case userID = "user_id"
+        case isOnline = "is_online"
+        case lastSeenAt = "last_seen_at"
+        case activePlatforms = "active_platforms"
+        case mediaType = "media_type"
+        case message
+        case chat
+    }
+}
+
+enum ChatActivity: Equatable {
+    case typing
+    case sendingPhoto
+    case sendingVideo
+    case sendingFile
+    case sendingVoice
+    case recordingVoice
+
+    func label(language: AppLanguage) -> String {
+        switch self {
+        case .typing: return AppLocalization.string("Typing", language: language)
+        case .sendingPhoto: return AppLocalization.string("Sending photo", language: language)
+        case .sendingVideo: return AppLocalization.string("Sending video", language: language)
+        case .sendingFile: return AppLocalization.string("Sending file", language: language)
+        case .sendingVoice: return AppLocalization.string("Sending voice message", language: language)
+        case .recordingVoice: return AppLocalization.string("Recording voice message", language: language)
+        }
     }
 }
 
@@ -610,12 +797,129 @@ struct APIClient {
         )
     }
 
+    func updateProfile(_ profile: ProfileUpdateRequest, accessToken: String) async throws -> AuthUser {
+        try await request(
+            path: "/api/users/me/profile",
+            method: "PATCH",
+            body: profile,
+            accessToken: accessToken
+        )
+    }
+
+    func callHistory(accessToken: String) async throws -> [CallHistoryItem] {
+        try await request(path: "/api/calls/history", method: "GET", accessToken: accessToken)
+    }
+
+    func callIceConfiguration(accessToken: String) async throws -> CallIceConfiguration {
+        try await request(path: "/api/calls/ice-servers", method: "GET", accessToken: accessToken)
+    }
+
+    func uploadAvatar(_ file: ChatAttachmentFile, accessToken: String) async throws -> ChatUpload {
+        guard file.kind == .photo, file.mimeType.hasPrefix("image/") else {
+            throw ChatAttachmentError.unsupportedType
+        }
+
+        let boundary = "AraChatAvatarBoundary-\(UUID().uuidString)"
+        let multipartFile = try file.multipart(boundary: boundary)
+        var request = URLRequest(url: endpoint(for: "/api/uploads/avatar"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await transport.upload(for: request, fromFile: multipartFile.url)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw error
+        }
+
+        guard let response = response as? HTTPURLResponse else {
+            throw APIError(statusCode: nil, detail: "Сервер вернул некорректный ответ.")
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw apiError(from: data, statusCode: response.statusCode)
+        }
+
+        do {
+            let upload = try decoder.decode(ChatUpload.self, from: data)
+            guard upload.mediaSizeBytes > 0,
+                  upload.mediaSizeBytes <= ChatAttachmentFile.maximumSize,
+                  !upload.mediaURL.isEmpty,
+                  upload.mediaMimeType.hasPrefix("image/") else {
+                throw ChatAttachmentError.invalidUpload
+            }
+            return upload
+        } catch let error as ChatAttachmentError {
+            throw error
+        } catch {
+            throw APIError(statusCode: response.statusCode, detail: "Сервер вернул неполные данные загрузки.")
+        }
+    }
+
     func chats(accessToken: String) async throws -> [RemoteChat] {
         try await request(
             path: "/api/chats",
             method: "GET",
             accessToken: accessToken
         )
+    }
+
+    func publicChannels(accessToken: String) async throws -> [RemoteChat] {
+        try await request(path: "/api/chats/branches/public", method: "GET", accessToken: accessToken)
+    }
+
+    func searchPeople(query: String, accessToken: String) async throws -> [RemoteSearchPerson] {
+        try await request(path: "/api/users/search", method: "GET",
+                          queryItems: [.init(name: "query", value: query)], accessToken: accessToken)
+    }
+
+    func searchMessages(query: String, accessToken: String) async throws -> [RemoteChatMessage] {
+        try await request(path: "/api/chats/messages/search", method: "GET",
+                          queryItems: [.init(name: "query", value: query)], accessToken: accessToken)
+    }
+
+    func directChat(userID: UUID, accessToken: String) async throws -> RemoteChat {
+        try await request(path: "/api/chats/direct/users/\(userID.uuidString.lowercased())", method: "POST", accessToken: accessToken)
+    }
+
+    func chat(chatID: UUID, accessToken: String) async throws -> RemoteChat {
+        try await request(path: "/api/chats/\(chatID.uuidString.lowercased())", method: "GET", accessToken: accessToken)
+    }
+
+    func chatMembers(chatID: UUID, isChannel: Bool, accessToken: String) async throws -> [RemoteChatMember] {
+        let kind = isChannel ? "branches" : "groups"
+        return try await request(path: "/api/chats/\(kind)/\(chatID.uuidString.lowercased())/members", method: "GET", accessToken: accessToken)
+    }
+
+    func updateChannelNotifications(chatID: UUID, enabled: Bool, accessToken: String) async throws -> RemoteChat {
+        try await request(
+            path: "/api/chats/branches/\(chatID.uuidString.lowercased())/notifications",
+            method: "PATCH",
+            body: BranchNotificationsUpdateRequest(enabled: enabled),
+            accessToken: accessToken
+        )
+    }
+
+    func setChannelSubscription(chatID: UUID, subscribed: Bool, accessToken: String) async throws -> RemoteChat {
+        try await request(
+            path: "/api/chats/branches/\(chatID.uuidString.lowercased())/subscribe",
+            method: subscribed ? "POST" : "DELETE",
+            accessToken: accessToken
+        )
+    }
+
+    var websocketURL: URL {
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        components.scheme = components.scheme == "https" ? "wss" : "ws"
+        components.path = "/ws"
+        components.query = nil
+        components.fragment = nil
+        return components.url!
     }
 
     func messages(
@@ -639,11 +943,131 @@ struct APIClient {
         )
     }
 
-    func sendPlainTextMessage(chatID: String, text: String, accessToken: String) async throws -> RemoteChatMessage {
+    func sendPlainTextMessage(chatID: String, text: String, replyToMessageID: String? = nil, accessToken: String) async throws -> RemoteChatMessage {
         try await request(
             path: "/api/chats/\(chatID)/messages",
             method: "POST",
-            body: SendPlainTextMessageRequest(text: text),
+            body: SendPlainTextMessageRequest(text: text, replyToMessageID: replyToMessageID),
+            accessToken: accessToken
+        )
+    }
+
+    func uploadChatAttachment(_ file: ChatAttachmentFile, accessToken: String) async throws -> ChatUpload {
+        let boundary = "AraChatBoundary-\(UUID().uuidString)"
+        let multipartFile = try file.multipart(boundary: boundary)
+        var request = URLRequest(url: endpoint(for: "/api/uploads"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await transport.upload(for: request, fromFile: multipartFile.url)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw error
+        }
+
+        guard let response = response as? HTTPURLResponse else {
+            throw APIError(statusCode: nil, detail: "Сервер вернул некорректный ответ.")
+        }
+        guard (200..<300).contains(response.statusCode) else {
+            throw apiError(from: data, statusCode: response.statusCode)
+        }
+        do {
+            let upload = try decoder.decode(ChatUpload.self, from: data)
+            guard upload.mediaSizeBytes > 0,
+                  upload.mediaSizeBytes <= ChatAttachmentFile.maximumSize,
+                  !upload.mediaURL.isEmpty,
+                  !upload.mediaMimeType.isEmpty,
+                  ["photo", "video", "voice", "file"].contains(upload.suggestedMessageType) else {
+                throw ChatAttachmentError.invalidUpload
+            }
+            return upload
+        } catch let error as ChatAttachmentError {
+            throw error
+        } catch {
+            throw APIError(statusCode: response.statusCode, detail: "Сервер вернул неполные данные загрузки.")
+        }
+    }
+
+    func sendAttachmentMessage(chatID: String, request body: ChatAttachmentMessageRequest, accessToken: String) async throws -> RemoteChatMessage {
+        try await request(
+            path: "/api/chats/\(chatID)/messages",
+            method: "POST",
+            body: body,
+            accessToken: accessToken
+        )
+    }
+
+    func downloadPrivateMedia(path: String, accessToken: String) async throws -> Data {
+        guard let url = mediaURL(for: path) else { throw ChatAttachmentError.invalidLink }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 120
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await transport.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw ChatAttachmentError.unavailable }
+        guard (200..<300).contains(response.statusCode) else {
+            if response.statusCode == 401 || response.statusCode == 403 {
+                throw APIError(statusCode: response.statusCode)
+            }
+            throw ChatAttachmentError.unavailable
+        }
+        guard !data.isEmpty, data.count <= ChatAttachmentFile.maximumSize else {
+            throw data.isEmpty ? ChatAttachmentError.unavailable : ChatAttachmentError.tooLarge
+        }
+        return data
+    }
+
+    private func mediaURL(for value: String) -> URL? {
+        if let absolute = URL(string: value), absolute.scheme != nil {
+            guard absolute.scheme?.lowercased() == "https",
+                  absolute.host?.lowercased() == baseURL.host?.lowercased() else { return nil }
+            return absolute
+        }
+        guard value.hasPrefix("/") else { return nil }
+        guard let resolved = URL(string: value, relativeTo: baseURL)?.absoluteURL,
+              resolved.scheme?.lowercased() == "https",
+              resolved.host?.lowercased() == baseURL.host?.lowercased() else { return nil }
+        return resolved
+    }
+
+    func editTextMessage(chatID: String, messageID: String, text: String, accessToken: String) async throws -> RemoteChatMessage {
+        try await request(
+            path: "/api/chats/\(chatID)/messages/\(messageID)",
+            method: "PATCH",
+            body: UpdateMessageRequest(text: text),
+            accessToken: accessToken
+        )
+    }
+
+    func deleteMessage(chatID: String, messageID: String, accessToken: String) async throws -> RemoteChatMessage {
+        try await request(
+            path: "/api/chats/\(chatID)/messages/\(messageID)",
+            method: "DELETE",
+            accessToken: accessToken
+        )
+    }
+
+    func toggleReaction(chatID: String, messageID: String, emoji: String, accessToken: String) async throws -> RemoteChatMessage {
+        try await request(
+            path: "/api/chats/\(chatID)/messages/\(messageID)/reactions",
+            method: "POST",
+            body: MessageReactionRequest(emoji: emoji),
+            accessToken: accessToken
+        )
+    }
+
+    func togglePin(chatID: String, messageID: String, accessToken: String) async throws -> RemoteChat {
+        try await request(
+            path: "/api/chats/\(chatID)/messages/\(messageID)/pin",
+            method: "POST",
             accessToken: accessToken
         )
     }
@@ -729,6 +1153,30 @@ struct APIClient {
 
 private struct LogoutResponse: Decodable {
     let status: String
+}
+
+struct RemoteSearchPerson: Decodable, Identifiable {
+    struct Profile: Decodable {
+        let displayName: String
+        let username: String
+
+        enum CodingKeys: String, CodingKey {
+            case displayName = "display_name"
+            case username
+        }
+    }
+
+    let id: UUID
+    let profile: Profile?
+    let nexusID: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, profile
+        case nexusID = "nexus_id"
+    }
+
+    var name: String { profile?.displayName.trimmedNonEmpty ?? nexusID }
+    var handle: String { profile?.username.trimmedNonEmpty.map { "@\($0)" } ?? nexusID }
 }
 
 private struct APIErrorPayload: Decodable {

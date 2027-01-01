@@ -39,7 +39,6 @@ function formatChatTime(value) {
 
 function chatPreview(lastMessage, t) {
   if (!lastMessage) return t('workspace.noMessagesPreview');
-  if (lastMessage.encryption_state === 'e2ee_web_v1') return t('workspace.chatPanel.encryptedMessage');
   if (lastMessage.type === 'system') return t('workspace.groups.system.preview');
   if (lastMessage.type === 'text' || lastMessage.type === 'emoji') return lastMessage.payload;
   if (lastMessage.type === 'photo' || (lastMessage.type === 'file' && lastMessage.media_mime_type?.startsWith('image/'))) return t('workspace.chatPanel.typePhoto');

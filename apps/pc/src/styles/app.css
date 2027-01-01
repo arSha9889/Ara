@@ -525,7 +525,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .is-revealed .welcome-copy, .is-revealed .welcome-actions, .is-revealed .welcome-legal, .is-revealed .brand-scene-message { opacity: 1; transform: none; }
 }
 
-.chat-e2ee-chat-status { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin-top: 3px; font-size: 9px; font-weight: 800; }.chat-e2ee-chat-status.is-ready, .chat-message-e2ee-status.is-verified { color: var(--purple-soft); }.chat-e2ee-chat-status.is-checking { color: var(--yellow); }.chat-e2ee-chat-status.is-unavailable, .chat-message-e2ee-status.is-unavailable, .chat-message-e2ee-status.is-key-changed { color: var(--coral); }.chat-message-e2ee-status { display: inline-flex; align-items: center; gap: 3px; font-size: 8px; font-weight: 800; }.chat-message-e2ee-status.is-unverified { color: var(--yellow); }.chat-encrypted-unavailable { margin: 0; color: var(--coral); font-size: 11px; line-height: 1.4; }.chat-composer-icon:disabled { cursor: not-allowed; opacity: .43; }
+.chat-composer-icon:disabled { cursor: not-allowed; opacity: .43; }
 
 /* Share Studio keeps source selection in the operating system while making the call controls feel native to AraChat. */
 .desktop-call-media.has-remote-screen { min-height: 390px; }
@@ -1190,15 +1190,6 @@ button:focus-visible {
 .desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-recording-cancel:hover { color: var(--ara-error); border-color: var(--ara-error); }
 .desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-recording-stop { color: #fff; border-color: var(--ara-error); background: var(--ara-error); }
 
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-e2ee-chat-status.is-ready,
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-message-e2ee-status.is-verified { color: var(--ara-accent); }
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-e2ee-chat-status.is-checking,
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-message-e2ee-status.is-unverified { color: var(--ara-warning); }
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-e2ee-chat-status.is-unavailable,
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-message-e2ee-status.is-unavailable,
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-message-e2ee-status.is-key-changed,
-.desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-encrypted-unavailable { color: var(--ara-error); }
-
 .desktop-app .workspace-chat-list,
 .desktop-app .workspace-chat-panel:not(.channel-chat-panel) .chat-history {
   scrollbar-color: var(--ara-border-strong) transparent;
@@ -1577,9 +1568,7 @@ button:focus-visible {
 .desktop-app .channel-chat-panel .chat-media-status,
 .desktop-app .channel-comments-panel .chat-media-status { color: var(--ara-text-muted); }
 .desktop-app .channel-chat-panel .chat-media-status.is-error,
-.desktop-app .channel-comments-panel .chat-media-status.is-error,
-.desktop-app .channel-chat-panel .chat-encrypted-unavailable,
-.desktop-app .channel-comments-panel .chat-encrypted-unavailable { color: var(--ara-error); }
+.desktop-app .channel-comments-panel .chat-media-status.is-error { color: var(--ara-error); }
 .desktop-app .channel-chat-panel .chat-file-link > svg,
 .desktop-app .channel-comments-panel .chat-file-link > svg {
   color: var(--ara-accent);
@@ -2510,7 +2499,7 @@ button:focus-visible {
  * The functional workspace shell deliberately remains unchanged: the three
  * existing regions are recast as a compact rail, a stable conversation index,
  * and one focused workspace. Keeping this layer last makes the visual system
- * authoritative while preserving realtime, E2EE and call behaviour above it.
+ * authoritative while preserving realtime and call behaviour above it.
  */
 .desktop-app .workspace-screen {
   grid-template-columns: 72px clamp(284px, 26vw, 332px) minmax(0, 1fr);

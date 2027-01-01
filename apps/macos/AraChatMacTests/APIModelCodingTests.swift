@@ -119,4 +119,46 @@ final class APIModelCodingTests: XCTestCase {
         XCTAssertEqual(chat.unreadCount, 0)
         XCTAssertEqual(chat.wallpaperID, "default")
     }
+
+    func testMessageRequestAndResponseSupportPlainTextAndAttachments() throws {
+        let request = MessageCreateRequest(
+            text: "Документ во вложении",
+            type: "file",
+            mediaURL: "https://cdn.example.test/files/report.pdf",
+            mediaName: "report.pdf",
+            mediaMIMEType: "application/pdf",
+            mediaSizeBytes: 1234
+        )
+        let requestPayload = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+        let responseData = Data("""
+        {
+          "id": "D9B8CEB8-7A78-4BC3-9FAE-F161C7E263DC",
+          "chat_id": "F2B84A68-7A78-4BC3-9FAE-F161C7E263DC",
+          "sender_id": "A3D56D23-7A78-4BC3-9FAE-F161C7E263DC",
+          "author": null,
+          "type": "file",
+          "payload": "Документ во вложении",
+          "media_url": "https://cdn.example.test/files/report.pdf",
+          "media_name": "report.pdf",
+          "media_mime_type": "application/pdf",
+          "media_size_bytes": 1234,
+          "duration_seconds": null,
+          "delivery_status": "sent",
+          "comment_count": 0,
+          "comments_enabled": true,
+          "created_at": "2026-10-31T12:00:00Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "is_pinned": false
+        }
+        """.utf8)
+
+        let message = try JSONDecoder().decode(Message.self, from: responseData)
+
+        XCTAssertEqual(requestPayload?["media_url"] as? String, "https://cdn.example.test/files/report.pdf")
+        XCTAssertEqual(requestPayload?["media_name"] as? String, "report.pdf")
+        XCTAssertEqual(message.payload, "Документ во вложении")
+        XCTAssertEqual(message.mediaName, "report.pdf")
+        XCTAssertEqual(message.deliveryStatus, "sent")
+    }
 }

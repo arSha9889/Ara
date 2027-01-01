@@ -30,7 +30,6 @@ struct ChatPreviewMessage: Codable, Equatable, Identifiable, Sendable {
     let type: String
     let payload: String
     let mediaName: String?
-    let encryptionState: String
     let createdAt: String
 
     enum CodingKeys: String, CodingKey {
@@ -39,7 +38,6 @@ struct ChatPreviewMessage: Codable, Equatable, Identifiable, Sendable {
         case type
         case payload
         case mediaName = "media_name"
-        case encryptionState = "encryption_state"
         case createdAt = "created_at"
     }
 }
@@ -130,7 +128,6 @@ struct Message: Codable, Equatable, Identifiable, Sendable {
     let mediaMIMEType: String?
     let mediaSizeBytes: Int?
     let durationSeconds: Int?
-    let encryptionState: String
     let deliveryStatus: String
     let commentCount: Int
     let commentsEnabled: Bool
@@ -151,7 +148,6 @@ struct Message: Codable, Equatable, Identifiable, Sendable {
         case mediaMIMEType = "media_mime_type"
         case mediaSizeBytes = "media_size_bytes"
         case durationSeconds = "duration_seconds"
-        case encryptionState = "encryption_state"
         case deliveryStatus = "delivery_status"
         case commentCount = "comment_count"
         case commentsEnabled = "comments_enabled"
@@ -171,7 +167,6 @@ struct MessageCreateRequest: Encodable, Sendable {
     let mediaMIMEType: String?
     let mediaSizeBytes: Int?
     let durationSeconds: Int?
-    let encryptionState: String
 
     init(
         text: String,
@@ -181,8 +176,7 @@ struct MessageCreateRequest: Encodable, Sendable {
         mediaName: String? = nil,
         mediaMIMEType: String? = nil,
         mediaSizeBytes: Int? = nil,
-        durationSeconds: Int? = nil,
-        encryptionState: String = "plain_web_core"
+        durationSeconds: Int? = nil
     ) {
         self.text = text
         self.type = type
@@ -192,7 +186,6 @@ struct MessageCreateRequest: Encodable, Sendable {
         self.mediaMIMEType = mediaMIMEType
         self.mediaSizeBytes = mediaSizeBytes
         self.durationSeconds = durationSeconds
-        self.encryptionState = encryptionState
     }
 
     enum CodingKeys: String, CodingKey {
@@ -204,6 +197,21 @@ struct MessageCreateRequest: Encodable, Sendable {
         case mediaMIMEType = "media_mime_type"
         case mediaSizeBytes = "media_size_bytes"
         case durationSeconds = "duration_seconds"
-        case encryptionState = "encryption_state"
+    }
+}
+
+struct MediaUpload: Decodable, Sendable {
+    let mediaURL: String
+    let mediaName: String
+    let mediaMIMEType: String
+    let mediaSizeBytes: Int
+    let suggestedMessageType: String
+
+    enum CodingKeys: String, CodingKey {
+        case mediaURL = "media_url"
+        case mediaName = "media_name"
+        case mediaMIMEType = "media_mime_type"
+        case mediaSizeBytes = "media_size_bytes"
+        case suggestedMessageType = "suggested_message_type"
     }
 }

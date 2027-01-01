@@ -48,3 +48,10 @@ def test_app_imports_with_auth_routes() -> None:
     assert '/api/chats/{chat_id}/messages/{message_id}' in paths
     assert '/api/safety/blocks' in paths
     assert '/api/safety/reports' in paths
+
+
+def test_message_create_openapi_contract_rejects_unknown_fields() -> None:
+    schema = app.openapi()['components']['schemas']['MessageCreateRequest']
+
+    assert schema['additionalProperties'] is False
+    assert 'encryption_state' not in schema['properties']

@@ -39,6 +39,19 @@ final class WorkspaceViewModelTests: XCTestCase {
         }
     }
 
+    func testSendMessageAppendsPlainMessageToHistory() async throws {
+        let chat = makeChat(type: "direct")
+        let sentMessage = makeMessage(chatID: chat.id, createdAt: "2026-10-31T12:00:00Z")
+        let service = ChatServiceStub(chats: [chat], sentMessage: sentMessage)
+        let viewModel = WorkspaceViewModel(chatService: service)
+
+        try await viewModel.sendMessage(text: "  Message  ", attachmentURL: nil, to: chat.id, accessToken: "access-token")
+        let drafts = await service.sentDrafts()
+
+        XCTAssertEqual(viewModel.messages(for: chat.id), [sentMessage])
+        XCTAssertEqual(drafts.map(\.text), ["Message"])
+    }
+
     func testRealtimeSubscriptionFilterKeepsSubscribedBranchesOnly() async {
         let direct = makeChat(type: "direct")
         let group = makeChat(type: "group")
@@ -110,7 +123,6 @@ final class WorkspaceViewModelTests: XCTestCase {
             mediaMIMEType: nil,
             mediaSizeBytes: nil,
             durationSeconds: nil,
-            encryptionState: "plain_web_core",
             deliveryStatus: "sent",
             commentCount: 0,
             commentsEnabled: true,
@@ -125,10 +137,13 @@ final class WorkspaceViewModelTests: XCTestCase {
 private actor ChatServiceStub: ChatServicing {
     let chats: [Chat]
     let messagesByChatID: [UUID: [Message]]
+    let sentMessage: Message?
+    private var drafts = [MessageCreateRequest]()
 
-    init(chats: [Chat], messages: [UUID: [Message]] = [:]) {
+    init(chats: [Chat], messages: [UUID: [Message]] = [:], sentMessage: Message? = nil) {
         self.chats = chats
         messagesByChatID = messages
+        self.sentMessage = sentMessage
     }
 
     func listChats(accessToken _: String) async throws -> [Chat] {
@@ -139,8 +154,18 @@ private actor ChatServiceStub: ChatServicing {
         messagesByChatID[chatID] ?? []
     }
 
-    func send(_: MessageCreateRequest, to _: UUID, accessToken _: String) async throws -> Message {
+    func send(_ draft: MessageCreateRequest, to _: UUID, accessToken _: String) async throws -> Message {
+        drafts.append(draft)
+        guard let sentMessage else { throw StubError.unsupportedOperation }
+        return sentMessage
+    }
+
+    func uploadAttachment(from _: URL, accessToken _: String) async throws -> MediaUpload {
         throw StubError.unsupportedOperation
+    }
+
+    func sentDrafts() -> [MessageCreateRequest] {
+        drafts
     }
 }
 
@@ -158,6 +183,10 @@ private actor OfflineChatServiceStub: ChatServicing {
     }
 
     func send(_: MessageCreateRequest, to _: UUID, accessToken _: String) async throws -> Message {
+        throw APIError.network("No connection")
+    }
+
+    func uploadAttachment(from _: URL, accessToken _: String) async throws -> MediaUpload {
         throw APIError.network("No connection")
     }
 }

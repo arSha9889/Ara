@@ -17,7 +17,6 @@ function message(id: string, createdAt: string, payload = id): ChatMessage {
     media_mime_type: null,
     media_size_bytes: null,
     duration_seconds: null,
-    encryption_state: 'none',
     delivery_status: 'sent',
     created_at: createdAt,
     edited_at: null,
@@ -53,7 +52,6 @@ test('updates reply previews when the source message changes or is deleted', () 
       type: source.type,
       payload: source.payload,
       media_name: source.media_name,
-      encryption_state: source.encryption_state,
       deleted_at: source.deleted_at,
     },
   };

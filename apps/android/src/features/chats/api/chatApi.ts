@@ -150,7 +150,6 @@ export interface ChatMessageReply {
   type: string;
   payload: string;
   media_name: string | null;
-  encryption_state: string;
   deleted_at: string | null;
 }
 
@@ -166,7 +165,6 @@ export interface ChatMessage {
   media_mime_type: string | null;
   media_size_bytes: number | null;
   duration_seconds: number | null;
-  encryption_state: string;
   delivery_status: string;
   created_at: string;
   edited_at: string | null;

@@ -4,6 +4,7 @@ import SwiftUI
 struct AraChatApp: App {
     @StateObject private var store = AppStore()
     @StateObject private var sessionManager = SessionManager()
+    @StateObject private var callCoordinator = CallCoordinator()
 
     init() {
         LiquidGlassTabBar.apply()
@@ -14,6 +15,8 @@ struct AraChatApp: App {
             RootView()
                 .environmentObject(store)
                 .environmentObject(sessionManager)
+                .environmentObject(callCoordinator)
+                .environment(\.locale, store.language.locale)
         }
     }
 }

@@ -50,6 +50,12 @@ def test_file_upload_activity_includes_only_supported_media_type() -> None:
         'user_id': str(user_id),
     }
 
+    assert main._chat_activity_payload('voice.recording', chat_id, user_id, None) == {
+        'event': 'voice.recording',
+        'chat_id': str(chat_id),
+        'user_id': str(user_id),
+    }
+
 
 @pytest.mark.anyio
 async def test_websocket_authenticates_only_with_the_first_authentication_message(monkeypatch: pytest.MonkeyPatch) -> None:

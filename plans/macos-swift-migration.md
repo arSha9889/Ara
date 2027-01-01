@@ -24,8 +24,7 @@ backend в `apps/api` и существующему iOS-проекту на Swif
 | `WorkspaceScreen` и `screens/workspace/*` | рабочее пространство, чаты, профиль, каналы, настройки | `Features/Workspace/*`, `Features/Chats/*`, `Features/Profile/*`, `Features/Settings/*` |
 | `features/chats/realtimeClient.js` | WebSocket, ping/pong, reconnect | `Core/Realtime/RealtimeClient.swift` |
 | `features/notifications/*` | история и системные уведомления | `Features/Notifications/*`, `Core/Notifications/DesktopNotificationService.swift` |
-| `features/calls/*` | signalling, WebRTC, аудио/видео/экран | `Features/Calls/*`, внешний WebRTC adapter (см. раздел 8) |
-| `shared/crypto/e2eeDesktop.js` | P-256 ECDH/ECDSA, HKDF, AES-GCM, trust state | `Core/E2EE/*` |
+| `features/calls/*` | signalling, WebRTC, аудио/видео/экран | `Features/Calls/*`, внешний WebRTC adapter (см. раздел 7) |
 
 Целевая архитектура использует SwiftUI для представлений, `@MainActor`
 наблюдаемые feature store/view model для UI-состояния, `actor` для сети,
@@ -107,7 +106,6 @@ WebSocket. Токены не хранятся в `UserDefaults`.
 | `POST /api/chats/{chat_id}/messages/{message_id}/pin` | pin/unpin |
 | `POST /api/chats/{chat_id}/messages/{message_id}/reactions` | реакция |
 | `POST /api/chats/{chat_id}/read` | отметить сообщения прочитанными |
-| `GET /api/chats/{chat_id}/e2ee-keys` | ключи устройств участников direct chat |
 | `POST /api/chats/groups` | создать группу |
 | `PATCH, DELETE /api/chats/groups/{chat_id}` | редактировать / удалить группу |
 | `POST /api/chats/groups/{chat_id}/leave` | покинуть группу |
@@ -129,7 +127,6 @@ WebSocket. Токены не хранятся в `UserDefaults`.
 | `GET, POST /api/chats/{chat_id}/messages/{post_id}/comments` | комментарии |
 | `PATCH, DELETE /api/chats/{chat_id}/comments/{comment_id}` | изменить / удалить комментарий |
 | `POST /api/uploads` | multipart обычного вложения |
-| `POST /api/uploads/e2ee` | multipart зашифрованного вложения |
 
 ### Уведомления, безопасность и звонки
 
@@ -140,7 +137,6 @@ WebSocket. Токены не хранятся в `UserDefaults`.
 | `DELETE /api/notifications/history` | очистить историю |
 | `GET, DELETE /api/devices`, `GET /api/login-history` | активные устройства и история входов |
 | `POST /api/security/pin/create`, `POST /api/security/pin/reset` | создать/сменить PIN |
-| `PUT /api/security/e2ee/web-key` | зарегистрировать E2EE public keys устройства |
 | `GET /api/calls/ice-servers` | TURN configuration, policy `relay` |
 | `GET /api/calls/history` | история звонков |
 
@@ -179,37 +175,9 @@ Endpoint: `ws://` или `wss://` от API host с путём `/ws`.
 | Temporary refresh token («не запоминать») | память React | память `SessionStore` | Удаляется при завершении приложения. |
 | Preferences | `localStorage` key `arachat-desktop-preferences` | `UserDefaults` suite приложения | Тема, язык, palette, density, sound, previews, notifications переносятся только если будет добавлен явный экспорт из legacy-клиента; текущий sandbox Tauri недоступен нативному приложению. |
 | Device ID | browser/Tauri storage | Keychain-backed stable UUID | Новый device ID регистрируется сервером; не подменять legacy ID. |
-| E2EE private keys and trust records | IndexedDB | Keychain (key bytes) + Application Support (trust metadata) | Создать новую device identity и зарегистрировать её в API. Существующие web keys не экспортируются без отдельного безопасного migration flow. |
-| Кэш сообщений | state React | на первом этапе не хранится между запусками | Сервер остаётся источником истины; при необходимости добавить шифрованный кэш отдельно. |
+| Кэш сообщений | state React | на первом этапе не хранится между запусками | Сервер остаётся источником истины; при необходимости добавить обычный локальный кэш по отдельному продуктово-техническому решению. |
 
-## 6. E2EE: подтверждённая совместимость
-
-Нативная реализация должна быть полностью совместима с
-`E2EE_WEB_ALGORITHM = ECDH_P256_HKDF_SHA256_A256GCM_ECDSA_P256`.
-
-- Key agreement: P-256 ECDH, raw public key в Base64.
-- Signature: P-256 ECDSA SHA-256, подпись в raw IEEE P1363 (`r || s`) Base64.
-- KDF: HKDF-SHA-256, 32-byte random salt, `info`:
-  `AraChat E2EE Web v1|{chatId}|{senderId}|{recipientId}`.
-- Cipher: AES-256-GCM, 12-byte IV; ciphertext в envelope содержит ciphertext
-  с authentication tag в конце, как результат Web Crypto API.
-- Additional authenticated data:
-  `AraChat E2EE Web v1|{chatId}|{senderId}|{recipientId}`.
-- Envelope is JSON with `version`, `algorithm`, `sender_device_id`,
-  `sender_ephemeral_public_key`, `sender_signing_public_key`, `recipients`,
-  `signature`.
-- Перед signing/verifying сериализуется canonical JSON с recipients,
-  отсортированными по строковому recipient key. В canonical payload отсутствует
-  `signature`.
-- Вложение использует независимый 32-byte AES key и AAD
-  `AraChat E2EE attachment v1|{chatId}|{senderId}`.
-
-Для Swift допустим CryptoKit только с явным преобразованием форматов:
-`P256.Signing.ECDSASignature.rawRepresentation`, AES-GCM ciphertext/tag и raw
-P-256 key representation должны быть проверены test vectors. До появления
-проверенных test vectors запрещено объявлять E2EE-перенос завершённым.
-
-## 7. Визуальные, локализационные и accessibility-требования
+## 6. Визуальные, локализационные и accessibility-требования
 
 - Локали: `ru`, `en`, `kk`; пользовательские строки не размещаются прямо во
   view, а хранятся в String Catalog.
@@ -225,7 +193,7 @@ P-256 key representation должны быть проверены test vectors. 
 - Material/transparency отключается или уменьшается при системном
   `accessibilityReduceTransparency`; анимации уважают `accessibilityReduceMotion`.
 
-## 8. Блокер звонков и необходимое решение
+## 7. Блокер звонков и необходимое решение
 
 Текущий desktop-клиент использует browser primitives `RTCPeerConnection`,
 `getUserMedia`, `getDisplayMedia`, `MediaStream` и `MediaRecorder`.
@@ -249,7 +217,7 @@ XCFramework/Swift package с macOS support и приемлемой лиценз�
 клиент как функционально эквивалентный. Работа над не зависящими от WebRTC
 слоями может продолжаться после подтверждения выбранного способа поставки.
 
-## 9. Сборка, выпуск и CI
+## 8. Сборка, выпуск и CI
 
 Целевая структура:
 
@@ -273,17 +241,14 @@ apps/macos/
   GitHub Secrets. Без них CI может выпускать unsigned DMG, но не должен
   сообщать об успешной notarization.
 
-## 10. Критерии переключения macOS CI
+## 9. Критерии переключения macOS CI
 
 Переключение macOS job допустимо только когда:
 
 1. все сценарии из раздела 2 имеют нативную рабочую реализацию;
 2. REST и WebSocket контракты подтверждены автоматическими тестами;
-3. E2EE имеет совместимые test vectors, проверку шифрования/расшифрования с
-   current desktop client и проверку отклонения подменённой подписи;
-4. звонки, запись медиа и screen sharing проверены с утверждённой native
+3. звонки, запись медиа и screen sharing проверены с утверждённой native
    WebRTC реализацией на физическом Apple Silicon Mac;
-5. `xcodebuild test`, release build, DMG build и `hdiutil verify` проходят;
-6. протокол ручного workflow GitHub Actions публикует ARM64 DMG artifact;
-7. нет случайных build artifacts в git и `git diff --check` проходит.
-
+4. `xcodebuild test`, release build, DMG build и `hdiutil verify` проходят;
+5. протокол ручного workflow GitHub Actions публикует ARM64 DMG artifact;
+6. нет случайных build artifacts в git и `git diff --check` проходит.

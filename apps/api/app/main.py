@@ -118,6 +118,7 @@ def create_app() -> FastAPI:
         await _send_pending_call_invite(websocket, user_id)
 
         typing_started_at: dict[UUID, float] = {}
+        recording_started_at: dict[UUID, float] = {}
         try:
             while True:
                 remaining_token_lifetime = (authentication.claims.expires_at - datetime.now(timezone.utc)).total_seconds()
@@ -167,7 +168,11 @@ def create_app() -> FastAPI:
                     await _safe_send_json(websocket, {'event': 'chat.unsubscribed', 'chat_id': str(chat_id) if chat_id else None})
                     continue
 
-                if event in {'typing.started', 'typing.stopped', 'presence.active', 'file.uploading', 'voice.uploading'}:
+                if event in {
+                    'typing.started', 'typing.stopped', 'presence.active',
+                    'file.uploading', 'voice.uploading',
+                    'voice.recording', 'voice.recording.stopped',
+                }:
                     chat_id = _parse_uuid(message.get('chat_id'))
                     if not chat_id:
                         await _safe_send_json(websocket, {'event': 'error.validation_failed', 'reason': 'invalid_chat_id'})
@@ -198,6 +203,19 @@ def create_app() -> FastAPI:
                             exclude_user_id=user_id,
                         )
                         continue
+                    if event in {'presence.active', 'voice.recording', 'voice.recording.stopped'}:
+                        peer_user_id = await _get_direct_call_peer(user_id, chat_id)
+                        if not peer_user_id:
+                            await _safe_send_json(websocket, {'event': 'error.validation_failed', 'reason': 'direct_chat_required'})
+                            continue
+                    if event == 'voice.recording':
+                        now = asyncio.get_running_loop().time()
+                        last_started_at = recording_started_at.get(chat_id)
+                        if last_started_at and now - last_started_at < 5:
+                            continue
+                        recording_started_at[chat_id] = now
+                    elif event == 'voice.recording.stopped':
+                        recording_started_at.pop(chat_id, None)
                     await realtime_manager.broadcast_to_chat(
                         chat_id,
                         _chat_activity_payload(event, chat_id, user_id, message.get('media_type')),

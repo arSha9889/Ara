@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { WorkspaceIcon as Icon } from '../../components/WorkspaceIcon.jsx';
-import { useAuthenticatedMediaBlob, useAuthenticatedMediaUrl } from '../../shared/api/authenticatedMedia.js';
-import { decryptE2eeAttachment } from '../../shared/crypto/e2eeDesktop.js';
+import { useAuthenticatedMediaUrl } from '../../shared/api/authenticatedMedia.js';
 import { formatFileSize } from '../../shared/format/fileSize.js';
 import { dataUrlForBlob } from '../../shared/media/dataUrl.js';
 import { stickerById, stickerName } from '../../features/chats/stickers.js';
@@ -55,13 +54,6 @@ function GroupSystemMessage({ message, t }) {
 }
 
 export function displayMessageType(message) {
-  if (message.e2ee_attachment) {
-    if (message.e2ee_attachment.media_kind) return message.e2ee_attachment.media_kind;
-    if (message.e2ee_attachment.mime_type.startsWith('image/')) return 'photo';
-    if (message.e2ee_attachment.mime_type.startsWith('video/')) return 'video';
-    if (message.e2ee_attachment.mime_type.startsWith('audio/')) return 'audio';
-    return 'file';
-  }
   if (message.type !== 'file') return message.type;
   if (message.media_mime_type?.startsWith('image/')) return 'photo';
   if (message.media_mime_type?.startsWith('video/')) return 'video';
@@ -219,79 +211,17 @@ function MediaMessage({ accessToken, message, t }) {
   return <p className="chat-unsupported-message">{t('workspace.chatPanel.unsupportedMessage')}</p>;
 }
 
-function AttachmentPreview({ blob, descriptor, url, t }) {
-  if (descriptor.media_kind === 'voice') return <><VoiceMessage blob={blob} durationSeconds={descriptor.duration_seconds} url={url} t={t} />{descriptor.caption ? <p>{descriptor.caption}</p> : null}</>;
-  if (descriptor.media_kind === 'video_note') return <><VideoNoteMessage blob={blob} durationSeconds={descriptor.duration_seconds} url={url} t={t} />{descriptor.caption ? <p>{descriptor.caption}</p> : null}</>;
-  const displayType = descriptor.mime_type.startsWith('image/')
-    ? 'photo'
-    : descriptor.mime_type.startsWith('video/')
-      ? 'video'
-      : descriptor.mime_type.startsWith('audio/')
-        ? 'audio'
-        : 'file';
-  if (displayType === 'photo') return <><img className="chat-media-image" src={url} alt={descriptor.name || t('workspace.chatPanel.photoAlt')} />{descriptor.caption ? <p>{descriptor.caption}</p> : null}</>;
-  if (displayType === 'video') return <><video className="chat-media-video" src={url} controls preload="metadata" />{descriptor.caption ? <p>{descriptor.caption}</p> : null}</>;
-  if (displayType === 'audio') return <><audio className="chat-media-audio" src={url} controls preload="metadata" />{descriptor.caption ? <p>{descriptor.caption}</p> : null}</>;
-  return <><a className="chat-file-link" href={url} download={descriptor.name}><Icon name="document" size={20} /><span><strong>{descriptor.name}</strong><small>{descriptor.mime_type || formatFileSize(descriptor.size_bytes)}</small></span></a>{descriptor.caption ? <p>{descriptor.caption}</p> : null}</>;
-}
-
-function EncryptedAttachmentMessage({ accessToken, chatId, message, t }) {
-  const { blob: ciphertext, error: loadError, isLoading } = useAuthenticatedMediaBlob(message.deleted_at ? null : message.media_url, accessToken);
-  const [state, setState] = useState({ blob: null, url: '', error: null });
-  const descriptor = message.e2ee_attachment;
-
-  useEffect(() => {
-    if (!ciphertext || !descriptor) {
-      setState({ blob: null, url: '', error: null });
-      return undefined;
-    }
-
-    let active = true;
-    let objectUrl = '';
-    void (async () => {
-      try {
-        const plaintext = await decryptE2eeAttachment({
-          ciphertext,
-          descriptor,
-          chatId,
-          senderId: String(message.sender_id),
-        });
-        objectUrl = URL.createObjectURL(plaintext);
-        if (active) setState({ blob: plaintext, url: objectUrl, error: null });
-      } catch {
-        if (active) setState({ blob: null, url: '', error: new Error('Encrypted attachment could not be decrypted') });
-      }
-    })();
-
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [chatId, ciphertext, descriptor, message.sender_id]);
-
-  if (message.deleted_at) return <p className="chat-deleted-message">{t('workspace.chatPanel.deletedMessage')}</p>;
-  if (isLoading) return <p className="chat-media-status" role="status">{t('workspace.chatPanel.loadingMedia')}</p>;
-  if (loadError || state.error || !state.url) return <p className="chat-media-status is-error">{t('workspace.chatPanel.encryptedAttachmentLoadError')}</p>;
-  return <AttachmentPreview blob={state.blob} descriptor={descriptor} url={state.url} t={t} />;
-}
-
 function StickerMessage({ message, t }) {
   const sticker = stickerById(message.payload);
   if (!sticker) return <p className="chat-unsupported-message">{t('workspace.chatPanel.stickerUnavailable')}</p>;
   return <img alt={stickerName(message.payload, t)} className="chat-sticker-message" draggable="false" src={sticker.image} />;
 }
 
-export function MessageContent({ accessToken, chatId, message, t }) {
+export function MessageContent({ accessToken, message, t }) {
   if (message.deleted_at) return <p className="chat-deleted-message">{t('workspace.chatPanel.deletedMessage')}</p>;
   if (message.type === 'system') return <GroupSystemMessage message={message} t={t} />;
-  if (message.encryption_state === 'e2ee_web_v1' && !['verified', 'unverified', 'key_changed'].includes(message.e2ee_status)) {
-    return <p className="chat-encrypted-unavailable">{t('workspace.chatPanel.encryptedMessageUnavailable')}</p>;
-  }
   if (message.type === 'text' || message.type === 'emoji') return <p>{message.payload}</p>;
   if (message.type === 'sticker') return <StickerMessage message={message} t={t} />;
-  if (message.encryption_state === 'e2ee_web_v1' && ['file', 'voice', 'video_note'].includes(message.type)) {
-    return <EncryptedAttachmentMessage accessToken={accessToken} chatId={chatId} message={message} t={t} />;
-  }
   if (message.type === 'call') return <p>{t('workspace.calls')}</p>;
   return <MediaMessage accessToken={accessToken} message={message} t={t} />;
 }

@@ -79,6 +79,10 @@ private actor ChatServiceStub: ChatServicing {
     func send(_: MessageCreateRequest, to _: UUID, accessToken _: String) async throws -> Message {
         throw StubError.unsupportedOperation
     }
+
+    func uploadAttachment(from _: URL, accessToken _: String) async throws -> MediaUpload {
+        throw StubError.unsupportedOperation
+    }
 }
 
 private actor RealtimeClientStub: RealtimeClientProviding {

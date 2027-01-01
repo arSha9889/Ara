@@ -44,7 +44,11 @@ APK не содержит URL страницы загрузки или карт�
 
 ## Локальная конфигурация push и release-подписи
 
-Для RuStore Push один раз создайте `android/push.properties` из `android/push.properties.example` и укажите ID проекта из кабинета RuStore. Этот ID передаётся в APK как конфигурация SDK, но файл всё равно исключён из Git, чтобы настройки окружений не смешивались. Его также можно передать при сборке как `-PARACHAT_RUSTORE_PUSH_PROJECT_ID=...`. Не добавляйте в этот файл service token или другие секреты. Прямой APK не содержит Firebase SDK и не получает фоновые push-уведомления.
+Для прямого APK скачайте из Firebase файл `google-services.json` для приложения `arachat.messenger` и поместите в `android/app/google-services.json`. Файл исключён из Git; direct release без него не собирается. Debug без файла собирается, но FCM не работает. Service account JSON используется только на сервере и не должен попадать в APK или репозиторий.
+
+Для RuStore Push один раз создайте `android/push.properties` из `android/push.properties.example` и укажите ID проекта из кабинета RuStore. Этот ID передаётся в APK как конфигурация SDK, но файл всё равно исключён из Git, чтобы настройки окружений не смешивались. Его также можно передать при сборке как `-PARACHAT_RUSTORE_PUSH_PROJECT_ID=...`. Не добавляйте в этот файл service token или другие секреты.
+
+Для доставки FCM на API нужны `NEXUS_MOBILE_PUSH_ENABLED=true`, `NEXUS_FCM_PUSH_ENABLED=true`, `NEXUS_FCM_PUSH_PROJECT_ID` и `NEXUS_FCM_SERVICE_ACCOUNT_FILE`; в Compose также задаётся `NEXUS_FCM_SERVICE_ACCOUNT_HOST_FILE`. Используйте проект, соответствующий `google-services.json`, храните ключ вне Git и проверьте доступ API к Google OAuth и RuStore Universal Push. FCM-предпросмотр может содержать текст сообщения. Включайте его в окружении только после подтверждения допустимости передачи данных. Старые FCM-токены деактивированы и регистрируются заново после обновления приложения.
 
 Release-сборка использует только production-ключ. Она не может подписываться debug-ключом. Один раз создайте локальный файл из шаблона и заполните его данными своего ключа:
 
@@ -71,7 +75,7 @@ npm run android:assemble:release:direct
 npm run android:assemble:release:rustore
 ```
 
-`android:assemble:debug` и `npm run android` используют direct-вариант. Release APK находятся в `android/app/build/outputs/apk/direct/release/` и `android/app/build/outputs/apk/rustore/release/`. Для `android:assemble:debug` и запуска на устройстве при необходимости передавайте `-PARACHAT_API_BASE_URL` напрямую в Gradle, как в примере выше. Обе release-сборки используют один production-ключ, `applicationId`, версию `1.1` и version code `10`. Следующий релиз каждого канала должен повышать его version code и не может быть ниже `10`, поскольку APK могут обновлять друг друга при одинаковой подписи.
+`android:assemble:debug` и `npm run android` используют direct-вариант. Release APK находятся в `android/app/build/outputs/apk/direct/release/` и `android/app/build/outputs/apk/rustore/release/`. Для `android:assemble:debug` и запуска на устройстве при необходимости передавайте `-PARACHAT_API_BASE_URL` напрямую в Gradle, как в примере выше. Обе release-сборки используют один production-ключ и `applicationId`: direct — версия `1.1.1`, code `12`, RuStore — `1.1`, code `11`. При следующем релизе учитывайте оба канала: APK с одинаковой подписью могут обновлять друг друга, если version code не уменьшается.
 
 ## Границы текущей основы
 
@@ -79,5 +83,5 @@ npm run android:assemble:release:rustore
 - Обычный вход с e-mail и паролем использует существующий `/api/auth/login` после настройки адреса API.
 - Навигация включает «Чаты», «Поиск», «Профиль» и «Настройки»; широкий экран использует двухпанельную композицию для чатов.
 - После входа приложение открывает один защищённый WebSocket к `/ws`: новые сообщения, изменения, прочтение и presence синхронизируются без ручного обновления. В фоне соединение закрывается, а при возврате приложение переподключается и повторно синхронизирует чаты.
-- Android использует RuStore Push только для приложения, установленного точным installer package RuStore `ru.vk.store`. Для прямой, Google Play и неопределённой установки push-провайдер не инициализируется, push-токен не запрашивается и системное разрешение на уведомления не предлагается. Доставка для RuStore работает при настроенных `NEXUS_RUSTORE_PUSH_PROJECT_ID` и `NEXUS_RUSTORE_PUSH_SERVICE_TOKEN`.
+- Android выбирает RuStore Push для точного installer package `ru.vk.store`, а для прямой, Google Play и неопределённой установки — FCM. Для FCM необходимы настроенный Firebase-проект и поддерживаемые сервисы Google на устройстве. При обновлении пользователю прямого APK предлагается системное разрешение, если оно ещё не выдано; отказ можно изменить в настройках Android. Доставка RuStore требует `NEXUS_RUSTORE_PUSH_PROJECT_ID` и `NEXUS_RUSTORE_PUSH_SERVICE_TOKEN`.
 - Личные звонки 1:1 используют relay-only TURN, а native-аудиосессия запрашивает audio focus и позволяет выбрать телефон, динамик, проводную или Bluetooth-гарнитуру. Во время активного вызова Android foreground service удерживает медиа и защищённый WebSocket в фоне; видеозвонок при уходе из приложения переходит в системную картинку-в-картинке. Входящие вызовы после выгрузки процесса по-прежнему требуют отдельной проверки полного push/call-flow на физических устройствах. До Android-to-Web и Android-to-Android проверки через coturn на физических устройствах эта функция не должна заявляться как готовая для RuStore.

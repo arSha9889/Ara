@@ -11,15 +11,14 @@ from app.schemas.chats import ChatOut, ChatPeerOut, ChatPreviewMessageOut, Messa
 from app.services.branch_service import can_post_to_branch, ensure_official_branch
 from app.services.auth_service import AuthError
 from app.services.call_signaling import CallSession
-from app.services.e2ee_service import validate_e2ee_message_envelope
 from app.services.media_service import media_url_for_message
 from app.services.phone_verification_service import PhoneVerificationError, normalize_phone
 from app.services.realtime_manager import realtime_manager
 from app.services.safety_service import ensure_chat_interaction_allowed, ensure_direct_interaction_allowed, is_user_interaction_blocked
-from app.services.storage_service import E2EE_ATTACHMENT_PURPOSE
 from app.services.stored_object_service import attach_upload_to_message, schedule_message_upload_deletion
 
 MESSAGE_TYPES = {'text', 'photo', 'video', 'video_note', 'voice', 'emoji', 'sticker', 'file'}
+MESSAGE_SEARCH_LIMIT = 50
 GROUP_SYSTEM_ACTIONS = frozenset({
     'group_created',
     'member_added',
@@ -29,7 +28,6 @@ GROUP_SYSTEM_ACTIONS = frozenset({
     'member_role_changed',
     'ownership_transferred',
 })
-E2EE_ATTACHMENT_MESSAGE_TYPES = frozenset({'file', 'voice', 'video_note'})
 STICKER_IDS = frozenset({
     'ara-alt', 'ara-solidity', 'ara-school-holiday', 'ara-aksakal-approves',
     'ara-sigma', 'ara-our-elephant', 'ara-civilization', 'ara-sakhavud',
@@ -55,6 +53,10 @@ REACTION_EMOJIS = {
 
 async def list_chats(session: AsyncSession, user_id: UUID) -> list[ChatOut]:
     await ensure_official_branch(session)
+    return [await _chat_out(session, chat, user_id) for chat in await _visible_list_chats(session, user_id)]
+
+
+async def _visible_list_chats(session: AsyncSession, user_id: UUID) -> list[Chat]:
     result = await session.execute(
         select(Chat)
         .join(ChatParticipant, ChatParticipant.chat_id == Chat.id)
@@ -69,10 +71,11 @@ async def list_chats(session: AsyncSession, user_id: UUID) -> list[ChatOut]:
     visible_chats = []
     for chat in result.scalars():
         try:
+            # The join and filters already enforce membership and branch visibility.
             await ensure_chat_interaction_allowed(session, user_id, chat)
         except AuthError:
             continue
-        visible_chats.append(await _chat_out(session, chat, user_id))
+        visible_chats.append(chat)
     return visible_chats
 
 
@@ -233,6 +236,31 @@ async def list_messages(
     return [await _message_out(session, message, user_id) for message in messages]
 
 
+async def search_messages(session: AsyncSession, user_id: UUID, query: str) -> list[MessageOut]:
+    query = query.strip()
+    if not query:
+        return []
+
+    chat_ids = [chat.id for chat in await _visible_list_chats(session, user_id)]
+    if not chat_ids:
+        return []
+
+    # The deployed schema (0037_remove_e2ee) removes legacy encrypted rows before dropping their marker.
+    messages = await session.scalars(
+        select(Message)
+        .where(
+            Message.chat_id.in_(chat_ids),
+            Message.type == 'text',
+            Message.deleted_at.is_(None),
+            Message.payload.icontains(query, autoescape=True),
+        )
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(MESSAGE_SEARCH_LIMIT)
+    )
+    # Do not include reply previews: the referenced message need not be an eligible match.
+    return [await _message_out(session, message, user_id, include_reply=False) for message in messages]
+
+
 async def get_message(session: AsyncSession, user_id: UUID, chat_id: UUID, message_id: UUID) -> MessageOut:
     chat = await session.get(Chat, chat_id)
     if not chat:
@@ -256,11 +284,7 @@ async def create_message(
     if not chat:
         raise AuthError('Chat not found')
     await _ensure_can_post(session, user_id, chat)
-    if request.encryption_state == 'e2ee_web_v1' and chat.type != 'direct':
-        raise AuthError('End-to-end encryption is available only in direct chats')
     _validate_message_request(request)
-    if request.encryption_state == 'e2ee_web_v1':
-        await validate_e2ee_message_envelope(session, chat_id, user_id, request.text.strip())
     reply_to_message = None
     if request.reply_to_message_id:
         reply_to_message = await session.get(Message, request.reply_to_message_id)
@@ -279,21 +303,15 @@ async def create_message(
         media_mime_type=request.media_mime_type,
         media_size_bytes=request.media_size_bytes,
         duration_seconds=request.duration_seconds,
-        encryption_state=request.encryption_state,
     )
     session.add(message)
     await session.flush()
-    is_e2ee_attachment = (
-        request.encryption_state == 'e2ee_web_v1'
-        and request.type in E2EE_ATTACHMENT_MESSAGE_TYPES
-    )
     await attach_upload_to_message(
         session,
         user_id,
         message.id,
         request.media_url,
-        required_purpose=E2EE_ATTACHMENT_PURPOSE if is_e2ee_attachment else 'message',
-        require_registered_upload=is_e2ee_attachment,
+        required_purpose='message',
     )
     await _create_delivery_receipts(session, message)
     chat.last_message_id = message.id
@@ -394,8 +412,6 @@ async def edit_message(session: AsyncSession, user_id: UUID, chat_id: UUID, mess
         raise AuthError('Deleted message cannot be edited')
     if message.type not in {'text', 'emoji'}:
         raise AuthError('Only text messages can be edited')
-    if message.encryption_state == 'e2ee_web_v1':
-        raise AuthError('Encrypted messages cannot be edited')
     next_text = text.strip()
     if not next_text:
         raise AuthError('Text message cannot be empty')
@@ -646,7 +662,7 @@ async def _restore_hidden_chat_recipients(session: AsyncSession, chat_id: UUID, 
 def _validate_message_request(request: MessageCreateRequest) -> None:
     if request.type not in MESSAGE_TYPES:
         raise AuthError('Unsupported message type')
-    if request.encryption_state == 'plain_web_core' and len(request.text) > 4000:
+    if len(request.text) > 4000:
         raise AuthError('Text message is too long')
     if request.type == 'text' and not request.text.strip():
         raise AuthError('Text message cannot be empty')
@@ -657,27 +673,10 @@ def _validate_message_request(request: MessageCreateRequest) -> None:
             raise AuthError('Unsupported sticker')
         if request.media_url or request.media_name or request.media_mime_type or request.media_size_bytes or request.duration_seconds:
             raise AuthError('Sticker messages cannot contain media')
-    if request.encryption_state == 'e2ee_web_v1':
-        if request.type not in {'text', *E2EE_ATTACHMENT_MESSAGE_TYPES} or not request.text.strip():
-            raise AuthError('End-to-end encryption is available only for text messages and encrypted attachments')
-        has_public_attachment_metadata = any(value is not None for value in (
-            request.media_name,
-            request.media_mime_type,
-            request.media_size_bytes,
-            request.duration_seconds,
-        ))
-        if request.type == 'text' and (request.media_url or has_public_attachment_metadata):
-            raise AuthError('Encrypted text messages cannot contain media')
-        if request.type in E2EE_ATTACHMENT_MESSAGE_TYPES:
-            if not request.media_url:
-                raise AuthError('Encrypted attachment requires media_url')
-            if has_public_attachment_metadata:
-                raise AuthError('Encrypted attachment metadata must be inside the encrypted message')
     if request.type in {'photo', 'video', 'video_note', 'voice', 'file'} and not request.media_url:
         raise AuthError('Media message requires media_url')
     if (
-        request.encryption_state != 'e2ee_web_v1'
-        and request.type in {'voice', 'video_note'}
+        request.type in {'voice', 'video_note'}
         and (not isinstance(request.duration_seconds, int) or request.duration_seconds <= 0)
     ):
         raise AuthError('Timed media message requires duration_seconds')
@@ -782,14 +781,15 @@ async def _chat_preview_message_out(session: AsyncSession, message_id: UUID | No
         id=message.id,
         sender_id=message.sender_id,
         type=message.type,
-        payload='' if message.encryption_state == 'e2ee_web_v1' else message.payload,
+        payload=message.payload,
         media_name=message.media_name,
-        encryption_state=message.encryption_state,
         created_at=message.created_at,
     )
 
 
-async def _message_out(session: AsyncSession, message: Message, current_user_id: UUID) -> MessageOut:
+async def _message_out(
+    session: AsyncSession, message: Message, current_user_id: UUID, *, include_reply: bool = True,
+) -> MessageOut:
     chat = await session.get(Chat, message.chat_id)
     return MessageOut(
         id=message.id,
@@ -803,9 +803,8 @@ async def _message_out(session: AsyncSession, message: Message, current_user_id:
         media_mime_type=message.media_mime_type,
         media_size_bytes=message.media_size_bytes,
         duration_seconds=message.duration_seconds,
-        encryption_state=message.encryption_state,
         delivery_status=await _delivery_status(session, message, current_user_id),
-        reply_to=await _message_reply_out(session, message.reply_to_message_id),
+        reply_to=await _message_reply_out(session, message.reply_to_message_id) if include_reply else None,
         reactions=await _reaction_summary(session, message.id, current_user_id),
         comment_count=await _comment_count(session, message.id) if chat and chat.type == 'branch' else 0,
         comments_enabled=message.comments_enabled,
@@ -842,7 +841,6 @@ async def _message_reply_out(session: AsyncSession, message_id: UUID | None) -> 
         type=message.type,
         payload=message.payload,
         media_name=message.media_name,
-        encryption_state=message.encryption_state,
         deleted_at=message.deleted_at,
     )
 

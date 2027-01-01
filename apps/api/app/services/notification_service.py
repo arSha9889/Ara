@@ -230,7 +230,7 @@ async def create_message_notifications(session: AsyncSession, message: MessageOu
     if not sender_name:
         logger.warning('Skipping Android mobile push without a sender name: %s', message.id)
     title = sender_name or 'AraChat'
-    mobile_push_preview_available = bool(sender_name) and message.encryption_state != 'e2ee_web_v1'
+    mobile_push_preview_available = bool(sender_name)
     recipient_languages = dict((await session.execute(
         select(UserProfile.user_id, UserProfile.language).where(UserProfile.user_id.in_(recipients))
     )).all())
@@ -240,11 +240,7 @@ async def create_message_notifications(session: AsyncSession, message: MessageOu
             chat_id=message.chat_id,
             message_id=message.id,
             title=title,
-            body=(
-                tr(recipient_languages.get(recipient_id), 'notification.new_message')
-                if message.encryption_state == 'e2ee_web_v1'
-                else message_preview(recipient_languages.get(recipient_id), message.type, message.payload, message.media_name)
-            ),
+            body=message_preview(recipient_languages.get(recipient_id), message.type, message.payload, message.media_name),
             url=f'/app/chats/{message.chat_id}',
         )
         for recipient_id in recipients

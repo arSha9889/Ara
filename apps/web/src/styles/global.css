@@ -2695,31 +2695,6 @@ p { margin-bottom: 14px; }
   font-size: 0.92rem;
 }
 
-.chat-e2ee-status,
-.message-e2ee-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border-radius: 999px;
-  font-weight: 800;
-  line-height: 1.2;
-}
-
-.chat-e2ee-status {
-  border: 1px solid color-mix(in srgb, currentColor, transparent 78%);
-  background: color-mix(in srgb, currentColor, transparent 92%);
-  padding: 4px 8px;
-  font-size: 0.72rem;
-}
-
-.chat-e2ee-status.ready,
-.message-e2ee-status.verified { color: var(--success); }
-.chat-e2ee-status.checking,
-.message-e2ee-status.unverified { color: var(--warning); }
-.chat-e2ee-status.unavailable,
-.message-e2ee-status.key-changed,
-.message-e2ee-status.unavailable { color: var(--danger); }
-
 .presence-status {
   max-width: 100%;
   display: inline-flex;
@@ -4723,16 +4698,6 @@ p { margin-bottom: 14px; }
 }
 
 .message-bubble.incoming .message-meta { display: none; }
-.message-bubble.incoming.e2ee .message-meta { display: flex; justify-content: flex-start; }
-
-.message-e2ee-status {
-  font-size: 0.7rem;
-}
-
-.encrypted-message-unavailable {
-  color: color-mix(in srgb, currentColor, transparent 16%);
-  font-style: italic;
-}
 
 .delivery-status {
   display: inline-flex;

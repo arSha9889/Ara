@@ -51,7 +51,7 @@ async def attach_upload_to_message(
     )
     if not stored_object:
         if require_registered_upload:
-            raise AuthError('Encrypted attachment upload is not available for this message')
+            raise AuthError('Registered upload is not available for this message')
         # URLs created before the upload registry or external media remain
         # readable, but are deliberately excluded from automatic deletion.
         return

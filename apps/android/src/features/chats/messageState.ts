@@ -9,7 +9,6 @@ function replySnapshotFromMessage(message: ChatMessage, reply: ChatMessageReply)
   return {
     ...reply,
     deleted_at: message.deleted_at,
-    encryption_state: message.encryption_state,
     media_name: message.media_name,
     payload: message.payload,
     sender_id: message.sender_id,

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +10,7 @@ from app.api.dependencies.auth import get_current_user
 from app.api.routes._responses import domain_error_response
 from app.db.session import get_db_session
 from app.models.chats import Chat, ChatParticipant
-from app.schemas.chats import BranchCommentCreateRequest, BranchCommentOut, BranchCommentUpdateRequest, BranchInviteJoinRequest, BranchInviteOut, BranchInviteStateOut, BranchMemberOut, BranchMemberUpdateRequest, BranchNotificationsUpdateRequest, BranchPostCommentsUpdateRequest, ChatBulkHideOut, ChatE2eeKeyOut, ChatOut, ChatWallpaperUpdateRequest, DirectChatCreateRequest, GroupCreateOut, GroupCreateRequest, GroupInviteJoinRequest, GroupInviteOut, GroupInviteStateOut, GroupMemberAddRequest, GroupMemberOut, GroupMemberRoleUpdateRequest, GroupOwnershipTransferRequest, GroupUpdateRequest, MessageCreateRequest, MessageOut, MessageReactionRequest, MessageReadRequest, MessageUpdateRequest, PrivateBranchCreateOut, PrivateBranchCreateRequest, PrivateBranchUpdateRequest, PublicBranchCreateRequest
+from app.schemas.chats import BranchCommentCreateRequest, BranchCommentOut, BranchCommentUpdateRequest, BranchInviteJoinRequest, BranchInviteOut, BranchInviteStateOut, BranchMemberOut, BranchMemberUpdateRequest, BranchNotificationsUpdateRequest, BranchPostCommentsUpdateRequest, ChatBulkHideOut, ChatOut, ChatWallpaperUpdateRequest, DirectChatCreateRequest, GroupCreateOut, GroupCreateRequest, GroupInviteJoinRequest, GroupInviteOut, GroupInviteStateOut, GroupMemberAddRequest, GroupMemberOut, GroupMemberRoleUpdateRequest, GroupOwnershipTransferRequest, GroupUpdateRequest, MessageCreateRequest, MessageOut, MessageReactionRequest, MessageReadRequest, MessageUpdateRequest, PrivateBranchCreateOut, PrivateBranchCreateRequest, PrivateBranchUpdateRequest, PublicBranchCreateRequest
 from app.schemas.users import UserOut
 from app.services.auth_service import AuthError
 from app.services.chat_service import create_message as create_chat_message
@@ -20,8 +20,8 @@ from app.services.chat_service import edit_message as edit_chat_message
 from app.services.chat_service import get_message as get_chat_message
 from app.services.chat_service import list_chats as list_user_chats
 from app.services.chat_service import list_messages as list_chat_messages
+from app.services.chat_service import search_messages as search_chat_messages
 from app.services.chat_service import mark_messages_read, set_branch_post_comments_enabled, toggle_pin_message, toggle_reaction
-from app.services.e2ee_service import list_direct_chat_e2ee_keys
 from app.services.branch_comment_service import create_branch_comment, delete_branch_comment, get_branch_post_author_id, list_branch_comments, update_branch_comment
 from app.services.branch_service import create_private_branch, create_public_branch, delete_private_branch, generate_private_branch_invite, join_private_branch_by_invite, leave_private_branch, list_private_branch_members, list_public_branches, private_branch_invite_is_active, private_branch_invite_link, remove_private_branch_member, revoke_private_branch_invite, subscribe_to_branch, unsubscribe_from_branch, update_branch_notifications, update_private_branch, update_private_branch_member
 from app.services.group_service import add_group_member, create_group, delete_group, generate_group_invite, group_invite_is_active, group_invite_link, join_group_by_invite, leave_group, list_group_members, remove_group_member, revoke_group_invite, transfer_group_ownership, update_group, update_group_member_role
@@ -53,6 +53,15 @@ async def list_chats(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> list[ChatOut]:
     return await list_user_chats(session, current_user.id)
+
+
+@router.get('/messages/search', response_model=list[MessageOut])
+async def search_messages(
+    query: Annotated[str, Query(max_length=200, pattern=r'^[^\x00]*$')],
+    current_user: Annotated[UserOut, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[MessageOut]:
+    return await search_chat_messages(session, current_user.id, query)
 
 
 @router.delete('', response_model=ChatBulkHideOut)
@@ -751,18 +760,6 @@ async def get_message(
 ) -> MessageOut:
     try:
         return await get_chat_message(session, current_user.id, chat_id, message_id)
-    except AuthError as exc:
-        return domain_error_response(exc, status.HTTP_404_NOT_FOUND)
-
-
-@router.get('/{chat_id}/e2ee-keys', response_model=list[ChatE2eeKeyOut])
-async def list_e2ee_keys(
-    chat_id: UUID,
-    current_user: Annotated[UserOut, Depends(get_current_user)],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-) -> list[ChatE2eeKeyOut]:
-    try:
-        return await list_direct_chat_e2ee_keys(session, current_user.id, chat_id)
     except AuthError as exc:
         return domain_error_response(exc, status.HTTP_404_NOT_FOUND)
 

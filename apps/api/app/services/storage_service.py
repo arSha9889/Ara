@@ -18,9 +18,6 @@ from app.services.auth_service import AuthError
 API_ROOT = Path(__file__).resolve().parents[2]
 CHUNK_SIZE = 1024 * 1024
 AVATAR_MAX_SIZE_BYTES = 30 * 1024 * 1024
-E2EE_ATTACHMENT_MIME_TYPE = 'application/vnd.arachat.e2ee-attachment'
-E2EE_ATTACHMENT_FILENAME = 'encrypted-attachment.arachat'
-E2EE_ATTACHMENT_PURPOSE = 'e2ee_attachment'
 
 
 class StorageObjectNotFoundError(AuthError):
@@ -66,7 +63,6 @@ EXTENSIONS_BY_MIME_TYPE = {
     'audio/webm': '.webm',
     'application/pdf': '.pdf',
     'text/plain': '.txt',
-    E2EE_ATTACHMENT_MIME_TYPE: '.arachat',
 }
 
 MIME_ALIASES = {
@@ -201,15 +197,6 @@ async def save_upload_file(
         mime_type=mime_type,
         size_bytes=size_bytes,
         suggested_message_type=_suggest_message_type(mime_type),
-    )
-
-
-async def save_e2ee_attachment_file(upload: UploadFile, user_id: UUID) -> StoredUpload:
-    return await save_upload_file(
-        upload,
-        user_id,
-        allowed_mime_types={E2EE_ATTACHMENT_MIME_TYPE},
-        original_name=E2EE_ATTACHMENT_FILENAME,
     )
 
 

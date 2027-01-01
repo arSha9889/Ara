@@ -1,4 +1,3 @@
-import base64
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -26,7 +25,6 @@ from app.services.call_signaling import CallSession
 from app.services.call_history_service import finalize_call_record, list_call_history, start_call_record
 from app.services.chat_service import create_call_history_message, create_message, create_or_get_direct_chat, create_or_get_direct_chat_for_user, create_or_get_saved_chat, delete_message, get_chat, get_message, hide_all_direct_chats, hide_chat, list_chats, list_messages, mark_message_read, mark_messages_read, restore_chat, set_branch_post_comments_enabled, toggle_reaction, update_chat_wallpaper
 from app.services.media_service import MediaAccessError, get_private_media
-from app.services.e2ee_service import E2EE_WEB_ALGORITHM, list_direct_chat_e2ee_keys, upsert_e2ee_web_key
 from app.services.notification_service import clear_notifications, create_message_notifications, list_notifications
 from app.services.user_service import find_public_user, update_profile
 
@@ -80,32 +78,6 @@ async def _create_user(session_factory, username: str, user_marker: str):
         )
         assert completion.user and completion.access_token and completion.refresh_token
         return completion.user, completion.access_token, completion.refresh_token
-
-
-def _public_key(seed: int) -> str:
-    return base64.b64encode(bytes([4]) + bytes([seed]) * 64).decode()
-
-
-def _encrypted_envelope(sender_id, sender_device_id: str, recipient_keys, version: int = 1) -> str:
-    recipients = {
-        f'{key.user_id}:{key.device_id}': {
-            'ciphertext': base64.b64encode(b'ciphertext-and-auth-tag').decode(),
-            'iv': base64.b64encode(b'0' * 12).decode(),
-            'salt': base64.b64encode(b'1' * 32).decode(),
-            **({'recipient_encryption_public_key': key.encryption_public_key} if version >= 2 else {}),
-        }
-        for key in recipient_keys
-    }
-    sender_key = next(key for key in recipient_keys if key.user_id == sender_id and key.device_id == sender_device_id)
-    return json.dumps({
-        'version': version,
-        'algorithm': E2EE_WEB_ALGORITHM,
-        'sender_device_id': sender_device_id,
-        'sender_ephemeral_public_key': _public_key(9),
-        'sender_signing_public_key': sender_key.signing_public_key,
-        'recipients': recipients,
-        'signature': base64.b64encode(b'2' * 64).decode(),
-    })
 
 
 @pytest.mark.anyio
@@ -429,95 +401,6 @@ async def test_persistent_call_history_includes_completed_calls_and_hides_blocke
             session.add(UserBlock(blocker_user_id=caller.id, blocked_user_id=callee.id))
             await session.commit()
             assert await list_call_history(session, caller.id, limit=100) == []
-    finally:
-        await engine.dispose()
-
-
-@pytest.mark.anyio
-async def test_web_e2ee_keys_and_message_envelopes_support_multiple_devices() -> None:
-    engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    try:
-        try:
-            await _prepare_database(engine)
-        except (OSError, OperationalError) as exc:
-            pytest.skip(f'database is not available: {exc}')
-
-        first_user, _, _ = await _create_user(session_factory, 'e2eealice', '301')
-        second_user, _, _ = await _create_user(session_factory, 'e2eebob', '302')
-        async with session_factory() as session:
-            chat = await create_or_get_direct_chat_for_user(session, first_user.id, second_user.id)
-            first_key = await upsert_e2ee_web_key(
-                session, first_user.id, 'web-device-alice-a', _public_key(1), _public_key(2), E2EE_WEB_ALGORITHM, envelope_version=2,
-            )
-            second_first_key = await upsert_e2ee_web_key(
-                session, second_user.id, 'web-device-bob-a', _public_key(3), _public_key(4), E2EE_WEB_ALGORITHM, envelope_version=2,
-            )
-            second_device_key = await upsert_e2ee_web_key(
-                session, second_user.id, 'web-device-bob-b', _public_key(5), _public_key(6), E2EE_WEB_ALGORITHM, envelope_version=2,
-            )
-
-            keys = await list_direct_chat_e2ee_keys(session, first_user.id, chat.id)
-            assert {(key.user_id, key.device_id) for key in keys} == {
-                (first_user.id, first_key.device_id),
-                (second_user.id, second_first_key.device_id),
-                (second_user.id, second_device_key.device_id),
-            }
-            assert {key.envelope_version for key in keys} == {2}
-
-            encrypted_payload = _encrypted_envelope(first_user.id, first_key.device_id, keys)
-            encrypted_message = await create_message(
-                session,
-                first_user.id,
-                chat.id,
-                MessageCreateRequest(text=encrypted_payload, encryption_state='e2ee_web_v1'),
-            )
-            assert encrypted_message.encryption_state == 'e2ee_web_v1'
-            assert encrypted_message.payload == encrypted_payload
-
-            current_key_payload = _encrypted_envelope(first_user.id, first_key.device_id, keys, version=2)
-            current_key_message = await create_message(
-                session,
-                first_user.id,
-                chat.id,
-                MessageCreateRequest(text=current_key_payload, encryption_state='e2ee_web_v1'),
-            )
-            assert current_key_message.payload == current_key_payload
-
-            preview = (await get_chat(session, second_user.id, chat.id)).last_message
-            assert preview and preview.encryption_state == 'e2ee_web_v1'
-            assert preview.payload == ''
-
-            invalid_payload = json.loads(encrypted_payload)
-            invalid_payload['recipients'].pop(f'{second_user.id}:{second_device_key.device_id}')
-            with pytest.raises(AuthError, match='missing a recipient device'):
-                await create_message(
-                    session,
-                    first_user.id,
-                    chat.id,
-                    MessageCreateRequest(text=json.dumps(invalid_payload), encryption_state='e2ee_web_v1'),
-                )
-
-            stale_key_payload = json.loads(current_key_payload)
-            stale_key_payload['recipients'][f'{second_user.id}:{second_device_key.device_id}']['recipient_encryption_public_key'] = _public_key(7)
-            with pytest.raises(AuthError, match='does not match the recipient device key'):
-                await create_message(
-                    session,
-                    first_user.id,
-                    chat.id,
-                    MessageCreateRequest(text=json.dumps(stale_key_payload), encryption_state='e2ee_web_v1'),
-                )
-
-            await upsert_e2ee_web_key(
-                session, second_user.id, second_device_key.device_id, _public_key(5), _public_key(6), E2EE_WEB_ALGORITHM,
-            )
-            with pytest.raises(AuthError, match='does not support this encrypted message format'):
-                await create_message(
-                    session,
-                    first_user.id,
-                    chat.id,
-                    MessageCreateRequest(text=current_key_payload, encryption_state='e2ee_web_v1'),
-                )
     finally:
         await engine.dispose()
 

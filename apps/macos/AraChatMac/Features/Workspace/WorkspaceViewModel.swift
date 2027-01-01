@@ -105,6 +105,44 @@ final class WorkspaceViewModel: ObservableObject {
         }
     }
 
+    func sendMessage(
+        text: String,
+        attachmentURL: URL?,
+        to chatID: UUID,
+        accessToken: String
+    ) async throws {
+        let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty || attachmentURL != nil else { return }
+
+        let draft: MessageCreateRequest
+        if let attachmentURL {
+            let accessedSecurityScopedResource = attachmentURL.startAccessingSecurityScopedResource()
+            defer {
+                if accessedSecurityScopedResource {
+                    attachmentURL.stopAccessingSecurityScopedResource()
+                }
+            }
+            let upload = try await chatService.uploadAttachment(from: attachmentURL, accessToken: accessToken)
+            draft = MessageCreateRequest(
+                text: normalizedText,
+                type: upload.suggestedMessageType,
+                mediaURL: upload.mediaURL,
+                mediaName: upload.mediaName,
+                mediaMIMEType: upload.mediaMIMEType,
+                mediaSizeBytes: upload.mediaSizeBytes
+            )
+        } else {
+            draft = MessageCreateRequest(text: normalizedText)
+        }
+
+        let message = try await chatService.send(draft, to: chatID, accessToken: accessToken)
+        var messages = messagesByChatID[chatID] ?? []
+        if !messages.contains(where: { $0.id == message.id }) {
+            messages.append(message)
+            messagesByChatID[chatID] = messages.sorted { $0.createdAt < $1.createdAt }
+        }
+    }
+
     private static func errorState(for error: Error) -> WorkspaceLoadState {
         if let apiError = error as? APIError, case .network = apiError {
             return .offline(error.localizedDescription)

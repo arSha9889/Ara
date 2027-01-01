@@ -16,6 +16,8 @@ enum KeychainStoreError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .unexpectedStatus(errSecMissingEntitlement):
+            return "У этой сборки нет доступа к связке ключей. Запустите подписанную сборку AraChat."
         case .unexpectedStatus:
             return "Не удалось безопасно сохранить данные аккаунта."
         case .invalidStoredValue:
@@ -26,17 +28,22 @@ enum KeychainStoreError: Error, LocalizedError {
 
 final class KeychainSessionStore: AuthSessionStoring {
     private enum Keys {
-        static let sessionService = "arachat.messenger.auth.session"
-        static let deviceIDService = "arachat.messenger.auth.device-id"
         static let sessionAccount = "session"
         static let deviceIDAccount = "device-id"
     }
 
+    private let sessionService: String
+    private let deviceIDService: String
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
+    init(servicePrefix: String = "arachat.messenger.auth") {
+        sessionService = "\(servicePrefix).session"
+        deviceIDService = "\(servicePrefix).device-id"
+    }
+
     func loadSession() throws -> AuthSession? {
-        guard let data = try loadData(service: Keys.sessionService, account: Keys.sessionAccount) else {
+        guard let data = try loadData(service: sessionService, account: Keys.sessionAccount) else {
             return nil
         }
 
@@ -59,7 +66,7 @@ final class KeychainSessionStore: AuthSessionStoring {
         }
         try saveData(
             encoder.encode(session),
-            service: Keys.sessionService,
+            service: sessionService,
             account: Keys.sessionAccount
         )
     }
@@ -73,7 +80,7 @@ final class KeychainSessionStore: AuthSessionStoring {
     }
 
     func clearSession() throws {
-        try removeData(service: Keys.sessionService, account: Keys.sessionAccount)
+        try removeData(service: sessionService, account: Keys.sessionAccount)
     }
 
     func clearSessionIfCurrent(_ expected: AuthSession) throws -> Bool {
@@ -85,7 +92,7 @@ final class KeychainSessionStore: AuthSessionStoring {
     }
 
     func deviceID() throws -> String {
-        if let data = try loadData(service: Keys.deviceIDService, account: Keys.deviceIDAccount),
+        if let data = try loadData(service: deviceIDService, account: Keys.deviceIDAccount),
            let identifier = String(data: data, encoding: .utf8),
            identifier.count >= 8 {
             return identifier
@@ -94,7 +101,7 @@ final class KeychainSessionStore: AuthSessionStoring {
         let identifier = "ios-\(UUID().uuidString.lowercased())"
         try saveData(
             Data(identifier.utf8),
-            service: Keys.deviceIDService,
+            service: deviceIDService,
             account: Keys.deviceIDAccount
         )
         return identifier

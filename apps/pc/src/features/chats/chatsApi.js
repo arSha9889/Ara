@@ -237,12 +237,6 @@ export function getChatMessage(accessToken, chatId, messageId) {
   });
 }
 
-export function getChatE2eeKeys(accessToken, chatId) {
-  return apiRequest(`/api/chats/${chatId}/e2ee-keys`, {
-    headers: authorizationHeaders(accessToken),
-  });
-}
-
 export function sendTextMessage(accessToken, chatId, text) {
   return sendMessage(accessToken, chatId, { text, type: 'text' });
 }
@@ -343,16 +337,6 @@ export function uploadChannelAvatar(accessToken, file) {
 }
 
 export const uploadGroupAvatar = uploadChannelAvatar;
-
-export function uploadE2eeAttachment(accessToken, file) {
-  const formData = new FormData();
-  formData.append('file', file);
-  return apiRequest('/api/uploads/e2ee', {
-    method: 'POST',
-    headers: authorizationHeaders(accessToken),
-    body: formData,
-  });
-}
 
 export function markMessagesRead(accessToken, chatId, messageIds) {
   return apiRequest(`/api/chats/${chatId}/read`, {
